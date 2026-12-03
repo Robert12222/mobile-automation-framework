@@ -53,7 +53,14 @@ class SettingsPage(BasePage):
 
     # Page actions
     def open_settings(self):
+        self.logger.info("Restarting Settings application")
+
+        self.driver.terminate_app(Settings.APP_PACKAGE)
         self.driver.activate_app(Settings.APP_PACKAGE)
+
+        self.find_element(self.SEARCH_SETTINGS)
+
+        self.logger.info("Main Settings screen is ready")
 
     def is_search_displayed(self):
         return self.is_displayed(self.SEARCH_SETTINGS)
