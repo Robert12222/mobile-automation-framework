@@ -52,6 +52,11 @@ class SettingsPage(BasePage):
         '//*[@text="Brightness level"]'
     )
 
+    NAVIGATE_UP = (
+        AppiumBy.ACCESSIBILITY_ID,
+        "Navigate up"
+    )
+
     # Cross-environment search locators
     SEARCH_INPUT = (
         AppiumBy.XPATH,
@@ -118,6 +123,17 @@ class SettingsPage(BasePage):
         return self.is_displayed(self.BRIGHTNESS_LEVEL)
 
     def navigate_back(self):
+        self.logger.info("Navigating back to main Settings screen")
+
+        self.click(self.NAVIGATE_UP)
+
+        self.find_element(self.SEARCH_SETTINGS)
+
+        self.logger.info("Returned to main Settings screen")
+
+    def press_system_back(self):
+        self.logger.info("Pressing Android system Back button")
+
         self.driver.back()
 
     # Search actions
