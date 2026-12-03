@@ -1,3 +1,4 @@
+
 from appium.webdriver.common.appiumby import AppiumBy
 from pages.base_page import BasePage
 from config.settings import Settings
@@ -51,25 +52,26 @@ class SettingsPage(BasePage):
         '//*[@text="Brightness level"]'
     )
 
-    # Search locators
+    # Cross-environment search locators
     SEARCH_INPUT = (
-        AppiumBy.ID,
-        "com.google.android.settings.intelligence:id/open_search_view_edit_text"
+        AppiumBy.XPATH,
+        '//android.widget.EditText'
     )
 
     CLEAR_SEARCH = (
-        AppiumBy.ID,
-        "com.google.android.settings.intelligence:id/open_search_view_clear_button"
+        AppiumBy.XPATH,
+        '//*[contains(@resource-id, ":id/open_search_view_clear_button") '
+        'or contains(@resource-id, ":id/search_close_btn")]'
     )
 
     SEARCH_RESULTS_LIST = (
-        AppiumBy.ID,
-        "com.google.android.settings.intelligence:id/list_results"
+        AppiumBy.XPATH,
+        '//*[contains(@resource-id, ":id/list_results")]'
     )
 
     NO_SEARCH_RESULTS = (
-        AppiumBy.ID,
-        "com.google.android.settings.intelligence:id/no_results_text"
+        AppiumBy.XPATH,
+        '//*[contains(@resource-id, ":id/no_results_text")]'
     )
 
     # Application lifecycle
