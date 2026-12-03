@@ -5,7 +5,7 @@ from config.settings import Settings
 
 class SettingsPage(BasePage):
 
-    # Element locators
+    # Navigation locators
     SEARCH_SETTINGS = (
         AppiumBy.ID,
         "com.android.settings:id/search_action_bar_title"
@@ -51,7 +51,28 @@ class SettingsPage(BasePage):
         '//*[@text="Brightness level"]'
     )
 
-    # Page actions
+    # Search locators
+    SEARCH_INPUT = (
+        AppiumBy.ID,
+        "com.google.android.settings.intelligence:id/open_search_view_edit_text"
+    )
+
+    CLEAR_SEARCH = (
+        AppiumBy.ID,
+        "com.google.android.settings.intelligence:id/open_search_view_clear_button"
+    )
+
+    SEARCH_RESULTS_LIST = (
+        AppiumBy.ID,
+        "com.google.android.settings.intelligence:id/list_results"
+    )
+
+    NO_SEARCH_RESULTS = (
+        AppiumBy.ID,
+        "com.google.android.settings.intelligence:id/no_results_text"
+    )
+
+    # Application lifecycle
     def open_settings(self):
         self.logger.info("Restarting Settings application")
 
@@ -62,6 +83,7 @@ class SettingsPage(BasePage):
 
         self.logger.info("Main Settings screen is ready")
 
+    # Navigation actions
     def is_search_displayed(self):
         return self.is_displayed(self.SEARCH_SETTINGS)
 
@@ -95,3 +117,40 @@ class SettingsPage(BasePage):
 
     def navigate_back(self):
         self.driver.back()
+
+    # Search actions
+    def open_search(self):
+        self.click(self.SEARCH_SETTINGS)
+        self.find_element(self.SEARCH_INPUT)
+
+    def search_for(self, query):
+        self.logger.info(f"Searching for: {query}")
+        self.enter_text(self.SEARCH_INPUT, query)
+
+    def is_search_input_displayed(self):
+        return self.is_displayed(self.SEARCH_INPUT)
+
+    def get_search_input_text(self):
+        return self.get_text(self.SEARCH_INPUT)
+
+    def clear_search(self):
+        self.click(self.CLEAR_SEARCH)
+
+    def is_search_results_displayed(self):
+        return self.is_displayed(self.SEARCH_RESULTS_LIST)
+
+    def is_search_result_displayed(self, result_text):
+        locator = (
+            AppiumBy.XPATH,
+            f'//android.widget.TextView'
+            f'[@resource-id="android:id/title" '
+            f'and @text="{result_text}"]'
+        )
+
+        return self.is_displayed(locator)
+
+    def is_no_results_displayed(self):
+        return self.is_displayed(self.NO_SEARCH_RESULTS)
+
+    def get_no_results_text(self):
+        return self.get_text(self.NO_SEARCH_RESULTS)

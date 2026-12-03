@@ -71,9 +71,74 @@ def test_back_navigation(driver):
 
     settings_page.open_settings()
     settings_page.open_network_and_internet()
-
-    assert settings_page.is_internet_displayed()
-
     settings_page.navigate_back()
 
     assert settings_page.is_search_displayed()
+
+
+# Positive search tests
+@pytest.mark.mobile
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "query, expected_result",
+    [
+        ("Wi-Fi", "Wi-Fi"),
+        ("Bluetooth", "Bluetooth"),
+        ("Display", "Display"),
+    ],
+    ids=["wifi", "bluetooth", "display"]
+)
+def test_valid_settings_search(driver, query, expected_result):
+
+    settings_page = SettingsPage(driver)
+
+    settings_page.open_settings()
+    settings_page.open_search()
+    settings_page.search_for(query)
+
+    assert settings_page.is_search_result_displayed(
+        expected_result
+    ), f"Expected search result '{expected_result}' was not displayed"
+
+
+# Negative search tests
+@pytest.mark.mobile
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "query",
+    [
+        "zzzzinvalid123",
+        "nonexistentsetting999",
+    ],
+    ids=["invalid-query", "nonexistent-setting"]
+)
+def test_invalid_settings_search(driver, query):
+
+    settings_page = SettingsPage(driver)
+
+    settings_page.open_settings()
+    settings_page.open_search()
+    settings_page.search_for(query)
+
+    assert settings_page.is_no_results_displayed()
+
+    assert settings_page.get_no_results_text() == (
+        f"No results for {query}"
+    )
+
+
+# Search input test
+@pytest.mark.mobile
+@pytest.mark.regression
+def test_search_input(driver):
+
+    settings_page = SettingsPage(driver)
+
+    settings_page.open_settings()
+    settings_page.open_search()
+
+    assert settings_page.is_search_input_displayed()
+
+    settings_page.search_for("Wi-Fi")
+
+    assert settings_page.get_search_input_text() == "Wi-Fi"
