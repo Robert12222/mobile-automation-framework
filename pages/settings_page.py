@@ -58,9 +58,11 @@ class SettingsPage(BasePage):
     )
 
     # Cross-environment search locators
+    # Supports local and GitHub Actions Android emulators
     SEARCH_INPUT = (
         AppiumBy.XPATH,
-        '//android.widget.EditText'
+        '//*[@resource-id="android:id/search_src_text" '
+        'or @class="android.widget.EditText"]'
     )
 
     CLEAR_SEARCH = (
