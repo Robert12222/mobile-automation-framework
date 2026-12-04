@@ -4,24 +4,81 @@ import re
 from pathlib import Path
 from datetime import datetime
 from drivers.driver_factory import DriverFactory
+from config.settings import Settings
 from utils.logger import get_logger
 
 
 logger = get_logger("TestLifecycle")
 
 
+# Validate parallel execution configuration
+def pytest_configure(config):
+
+    worker_count = config.getoption("numprocesses", default=0)
+
+    if isinstance(worker_count, int) and worker_count > 0:
+
+        if worker_count > len(Settings.DEVICE_UDIDS):
+            raise pytest.UsageError(
+                f"Requested {worker_count} workers, but only "
+                f"{len(Settings.DEVICE_UDIDS)} devices are configured."
+            )
+
+        if len(Settings.DEVICE_UDIDS) != len(set(Settings.DEVICE_UDIDS)):
+            raise pytest.UsageError(
+                "Duplicate device UDIDs detected in DEVICE_UDIDS."
+            )
+
+
+# Dynamic device allocation
+def get_device_config(worker_id):
+
+    # Sequential execution
+    if worker_id == "master":
+
+        return Settings.DEVICE_UDID, Settings.SYSTEM_PORT
+
+    # Parallel execution
+    worker_index = int(worker_id.replace("gw", ""))
+
+    if worker_index >= len(Settings.DEVICE_UDIDS):
+
+        pytest.fail(
+            f"No device configured for worker: {worker_id}. "
+            f"Available devices: {Settings.DEVICE_UDIDS}"
+        )
+
+    device_udid = Settings.DEVICE_UDIDS[worker_index]
+
+    system_port = Settings.SYSTEM_PORT + worker_index
+
+    return device_udid, system_port
+
+
 @pytest.fixture
-def driver(request):
+def driver(request, worker_id):
 
     logger.info(f"Starting test: {request.node.name}")
+    logger.info(f"Pytest worker: {worker_id}")
 
-    driver = DriverFactory.create_driver()
+    # Assign device and system port dynamically
+    device_udid, system_port = get_device_config(worker_id)
+
+    logger.info(f"Assigned device: {device_udid}")
+    logger.info(f"Assigned system port: {system_port}")
+
+    driver = DriverFactory.create_driver(
+        device_udid=device_udid,
+        system_port=system_port
+    )
 
     try:
         yield driver
 
     finally:
-        logger.info("Closing Appium session")
+        logger.info(
+            f"Closing Appium session for worker: {worker_id}"
+        )
 
         driver.quit()
 
@@ -43,6 +100,8 @@ def pytest_runtest_makereport(item, call):
         if driver is None:
             return
 
+        worker_id = item.funcargs.get("worker_id", "master")
+
         screenshot_dir = Path("screenshots")
 
         screenshot_dir.mkdir(
@@ -58,7 +117,7 @@ def pytest_runtest_makereport(item, call):
             r"[^a-zA-Z0-9_\-]", "_", item.name
         )
 
-        filename = f"{test_name}_{timestamp}"
+        filename = f"{worker_id}_{test_name}_{timestamp}"
 
         screenshot_path = screenshot_dir / f"{filename}.png"
         xml_path = screenshot_dir / f"{filename}.xml"
@@ -112,9 +171,14 @@ def pytest_runtest_makereport(item, call):
             current_package = driver.current_package
             current_activity = driver.current_activity
 
+            device_udid, system_port = get_device_config(worker_id)
+
             diagnostics = (
                 f"Test: {item.name}\n"
                 f"Timestamp: {timestamp}\n"
+                f"Worker ID: {worker_id}\n"
+                f"Device UDID: {device_udid}\n"
+                f"System port: {system_port}\n"
                 f"Session ID: {driver.session_id}\n"
                 f"Current package: {current_package}\n"
                 f"Current activity: {current_activity}\n"

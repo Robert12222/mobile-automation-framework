@@ -2,15 +2,16 @@
 
 [![Mobile Automation Tests](https://github.com/Robert12222/mobile-automation-framework/actions/workflows/mobile-tests.yml/badge.svg?branch=main)](https://github.com/Robert12222/mobile-automation-framework/actions/workflows/mobile-tests.yml)
 
-A modular mobile test automation framework built using Python,
-Appium, Selenium and Pytest.
+A modular and scalable mobile test automation framework built using
+Python, Appium, Selenium and Pytest.
 
 The framework is designed with maintainability, scalability,
 reusability and separation of concerns in mind.
 
 Currently supports Android application testing using the
-UiAutomator2 driver, with automated test execution through
-GitHub Actions.
+UiAutomator2 driver, sequential and parallel test execution,
+JSON data-driven testing, automated failure diagnostics and
+continuous integration through GitHub Actions.
 
 ## Technology Stack
 
@@ -20,7 +21,9 @@ GitHub Actions.
 - Selenium WebDriver
 - Pytest
 - Pytest HTML
+- Pytest-xdist
 - Python Dotenv
+- JSON
 - Android Studio
 - Android SDK
 - Android Emulator
@@ -32,18 +35,58 @@ GitHub Actions.
 
 ## Framework Features
 
+### Test Automation Architecture
+
 - Page Object Model (POM)
 - Driver Factory design pattern
 - Reusable BasePage methods
 - Centralised environment configuration
+- Centralised Android capabilities configuration
 - Explicit waits
 - Pytest fixtures
 - Automated test setup and teardown
+- Independent Appium sessions
 - Smoke and regression test execution
+- Positive and negative test scenarios
+
+### Data-Driven Testing
+
+- External JSON test data
+- Reusable test data loader
+- Pytest parameterisation
+- Custom test case identifiers
+- Positive and negative data-driven scenarios
+- Separation of test data from test logic
+
+### Parallel Test Execution
+
+- Parallel execution using Pytest-xdist
+- Multiple Android emulator support
+- Dynamic worker-based device allocation
+- Dynamic UiAutomator2 system port allocation
+- Environment-based device configuration
+- Independent Appium sessions per worker
+- Automatic test distribution
+- Worker count configuration validation
+- Duplicate device configuration validation
+- Sequential execution support
+- Combined HTML reporting
+
+### Reporting and Failure Diagnostics
+
 - Centralised logging
 - Automatic screenshots on test failure
-- HTML test reporting
 - Embedded failure screenshots
+- HTML test reporting
+- XML page source capture
+- Application diagnostics capture
+- Worker-specific diagnostic filenames
+- Device UDID and system port identification
+- Appium session identification
+- Current application package and activity identification
+
+### Continuous Integration
+
 - Dependency management
 - Git version control
 - Continuous integration using GitHub Actions
@@ -80,13 +123,18 @@ MobileAutomation/
 |   |-- __init__.py
 |   |-- test_settings.py
 |
+|-- test_data/
+|   |-- settings_data.json
+|
 |-- utils/
 |   |-- __init__.py
 |   |-- logger.py
+|   |-- data_loader.py
 |
 |-- reports/
 |-- screenshots/
 |
+|-- .env
 |-- .env.example
 |-- .gitignore
 |-- conftest.py
@@ -97,6 +145,47 @@ MobileAutomation/
 
 The reports and screenshots directories are generated during
 test execution as required and excluded from version control.
+
+The local .env file is also excluded from version control.
+
+## Framework Architecture
+
+```text
+                 Pytest Test Cases
+                         |
+                         v
+                 Page Object Model
+                         |
+                         v
+                Reusable BasePage
+                         |
+                         v
+                  Appium Driver
+                         |
+                         v
+               Android Application
+```
+
+Driver creation and configuration are managed separately:
+
+```text
+                    .env
+                      |
+                      v
+                  Settings
+                      |
+                      v
+              Android Capabilities
+                      |
+                      v
+                Driver Factory
+                      |
+                      v
+                Appium Session
+```
+
+This architecture separates test logic, application interactions,
+driver management and environment configuration.
 
 ## Prerequisites
 
@@ -111,6 +200,28 @@ test execution:
 - Appium Server
 - Appium UiAutomator2 Driver
 - Git
+
+Ensure the Android SDK platform-tools directory is available
+through the system PATH so that ADB commands can be executed.
+
+## Tested Environment
+
+| Component | Version |
+| --- | --- |
+| Python | 3.15.2 |
+| Node.js | 26.14.0 |
+| Java | 25 |
+| Appium | 3.9.1 |
+| UiAutomator2 | 8.7.3 |
+| Pytest | 9.2.0 |
+| Pytest-xdist | 3.8.0 |
+| Pytest HTML | 4.2.0 |
+| Android | 14 |
+| Android API Level | 34 |
+| Local Emulator | Pixel 7 Pro |
+| Local Operating System | Windows 11 |
+
+Python dependencies are managed through requirements.txt.
 
 ## Installation
 
@@ -144,16 +255,16 @@ Install project dependencies:
 python -m pip install -r requirements.txt
 ```
 
-Install Appium if it is not already installed:
+Install the tested Appium version if required:
 
 ```powershell
-npm install -g appium
+npm install -g appium@3.9.1
 ```
 
-Install the UiAutomator2 driver if required:
+Install the tested UiAutomator2 driver version:
 
 ```powershell
-appium driver install uiautomator2
+appium driver install uiautomator2@8.7.3
 ```
 
 Verify the installed Appium drivers:
@@ -173,20 +284,85 @@ Copy-Item .env.example .env
 Update the environment variables to match your device,
 application and Appium server configuration.
 
+### Example Configuration
+
+```env
+# Appium server configuration
+APPIUM_SERVER_URL=http://127.0.0.1:4723
+
+# Android device configuration
+PLATFORM_NAME=Android
+AUTOMATION_NAME=UiAutomator2
+DEVICE_NAME=Pixel 7 Pro
+DEVICE_UDID=emulator-5554
+PLATFORM_VERSION=14
+
+# Application configuration
+APP_PACKAGE=com.android.settings
+APP_ACTIVITY=.Settings
+NO_RESET=true
+
+# Framework configuration
+EXPLICIT_WAIT=20
+
+# Parallel execution configuration
+DEVICE_UDIDS=emulator-5554,emulator-5556
+SYSTEM_PORT=8200
+```
+
+### Environment Variables
+
+| Variable | Description |
+| --- | --- |
+| APPIUM_SERVER_URL | Appium server endpoint |
+| PLATFORM_NAME | Mobile operating system |
+| AUTOMATION_NAME | Appium automation driver |
+| DEVICE_NAME | Android device name |
+| DEVICE_UDID | Device identifier for sequential execution |
+| PLATFORM_VERSION | Android operating system version |
+| APP_PACKAGE | Android application package |
+| APP_ACTIVITY | Android application activity |
+| NO_RESET | Preserve application data between sessions |
+| EXPLICIT_WAIT | Default explicit wait timeout in seconds |
+| DEVICE_UDIDS | Comma-separated device identifiers for parallel execution |
+| SYSTEM_PORT | Starting UiAutomator2 system port |
+
 The .env file is excluded from Git version control.
 
 The .env.example file provides a reusable configuration
 template for setting up the framework in different environments.
 
+DEVICE_UDIDS can remain empty when only sequential execution
+is required.
+
 ## Starting the Test Environment
 
-Start the Android emulator.
+Start the Android emulator using Android Studio Device Manager.
 
 Verify the device connection:
 
 ```powershell
 adb devices
 ```
+
+Example output:
+
+```text
+List of devices attached
+emulator-5554    device
+```
+
+For parallel execution, start multiple Android emulators.
+
+Example output:
+
+```text
+List of devices attached
+emulator-5554    device
+emulator-5556    device
+```
+
+Ensure all configured devices are connected and online.
 
 Start the Appium server in a separate terminal:
 
@@ -200,50 +376,313 @@ Verify that the Appium server is running by accessing:
 http://127.0.0.1:4723/status
 ```
 
+A single Appium server can manage multiple independent
+Android automation sessions.
+
 ## Running Tests
 
-### Run All Tests
+### Run All Tests Sequentially
 
 ```powershell
-python -m pytest -v
+python -m pytest -n 0 -v
 ```
 
 ### Run Smoke Tests
 
 ```powershell
-python -m pytest -m smoke -v
+python -m pytest -n 0 -m smoke -v
 ```
 
 ### Run Regression Tests
 
 ```powershell
-python -m pytest -m regression -v
+python -m pytest -n 0 -m regression -v
 ```
 
 ### Run Mobile Tests
 
 ```powershell
-python -m pytest -m mobile -v
+python -m pytest -n 0 -m mobile -v
 ```
 
 ### Run a Specific Test File
 
 ```powershell
-python -m pytest tests/test_settings.py -v
+python -m pytest tests/test_settings.py -n 0 -v
+```
+
+### Run a Specific Test Case
+
+```powershell
+python -m pytest tests/test_settings.py::test_settings_search_is_displayed -n 0 -v
 ```
 
 ### Run Tests with Live Logging
 
 ```powershell
-python -m pytest -v -s
+python -m pytest -n 0 -v -s
 ```
+
+### Run Tests in Parallel
+
+```powershell
+python -m pytest -n 2 -v
+```
+
+### Run Regression Tests in Parallel
+
+```powershell
+python -m pytest -n 2 -m regression -v
+```
+
+## Parallel Execution Implementation
+
+The framework supports parallel mobile test execution
+using Pytest-xdist.
+
+Tests are automatically distributed across multiple
+Pytest workers, with each worker assigned an independent
+Android device and UiAutomator2 system port.
+
+### Parallel Execution Architecture
+
+```text
+                  Pytest-xdist
+                       |
+             Automatic Distribution
+                       |
+          +------------+------------+
+          |                         |
+          v                         v
+      Worker gw0                Worker gw1
+          |                         |
+      Driver Factory            Driver Factory
+          |                         |
+      System Port 8200          System Port 8201
+          |                         |
+          +------------+------------+
+                       |
+                       v
+               Appium Server
+              127.0.0.1:4723
+                       |
+          +------------+------------+
+          |                         |
+          v                         v
+     emulator-5554             emulator-5556
+       Android 14                Android 14
+          |                         |
+          +------------+------------+
+                       |
+                       v
+              Combined HTML Report
+```
+
+### Dynamic Device Allocation
+
+Devices are configured through the DEVICE_UDIDS
+environment variable:
+
+```env
+DEVICE_UDIDS=emulator-5554,emulator-5556
+SYSTEM_PORT=8200
+```
+
+The framework dynamically assigns devices and system ports
+according to the Pytest worker index.
+
+| Worker | Device UDID | System Port |
+| --- | --- | --- |
+| gw0 | emulator-5554 | 8200 |
+| gw1 | emulator-5556 | 8201 |
+
+System ports are calculated using:
+
+```text
+System Port = Base System Port + Worker Index
+```
+
+Additional devices can be configured without modifying
+the Python source code.
+
+For example:
+
+```env
+DEVICE_UDIDS=emulator-5554,emulator-5556,emulator-5558
+SYSTEM_PORT=8200
+```
+
+Once all three devices are running, execute:
+
+```powershell
+python -m pytest -n 3 -v
+```
+
+### Worker Configuration Validation
+
+The framework validates explicit worker counts against
+the number of configured devices.
+
+If three workers are requested when only two devices
+are configured:
+
+```powershell
+python -m pytest -n 3 -v
+```
+
+The framework returns:
+
+```text
+ERROR: Requested 3 workers, but only 2 devices are configured.
+```
+
+Duplicate device identifiers are also rejected during
+explicit parallel execution configuration validation.
+
+This prevents multiple workers from being assigned
+the same configured Android device.
+
+Use explicit worker counts rather than automatic
+worker selection with -n auto.
+
+Device connectivity should be verified using adb devices
+before starting test execution.
+
+### Sequential Execution Compatibility
+
+The framework continues to support single-device execution.
+
+When parallel execution is disabled, the framework uses
+DEVICE_UDID and SYSTEM_PORT from the environment configuration.
+
+```powershell
+python -m pytest -n 0 -v
+```
+
+This allows the same framework to support both local
+multi-device testing and single-device CI environments.
+
+## Performance Benchmark
+
+Parallel execution was benchmarked locally using the
+12-test Android regression suite.
+
+| Execution Mode | Workers | Tests Passed | Duration |
+| --- | --- | --- | --- |
+| Sequential | 1 | 12/12 | 152.37 seconds |
+| Initial Parallel | 2 | 12/12 | 85.55 seconds |
+| Dynamic Parallel | 2 | 12/12 | 79.23 seconds |
+| Final Parallel | 2 | 12/12 | 78.32 seconds |
+
+### Measured Performance Improvement
+
+| Metric | Result |
+| --- | --- |
+| Sequential execution | 152.37 seconds |
+| Parallel execution | 78.32 seconds |
+| Execution time saved | 74.05 seconds |
+| Execution time reduction | 48.6% |
+| Execution speedup | 1.95x |
+| Test pass rate | 100% |
+
+Parallel execution achieved an observed 48.6% reduction
+in regression execution time across two Android emulators.
+
+These results represent individual local test runs rather
+than an averaged performance benchmark.
+
+Actual execution times may vary depending on hardware,
+CPU utilisation, available memory, emulator performance
+and application behaviour.
+
+## Data-Driven Testing Implementation
+
+The framework supports external JSON test data to separate
+test inputs and expected results from test implementation.
+
+Test data is stored in:
+
+```text
+test_data/settings_data.json
+```
+
+Example test data:
+
+```json
+{
+    "valid_searches": [
+        {
+            "id": "wifi",
+            "query": "Wi-Fi",
+            "expected_result": "Wi-Fi"
+        },
+        {
+            "id": "bluetooth",
+            "query": "Bluetooth",
+            "expected_result": "Bluetooth"
+        },
+        {
+            "id": "display",
+            "query": "Display",
+            "expected_result": "Display"
+        }
+    ],
+    "invalid_searches": [
+        {
+            "id": "invalid-query",
+            "query": "zzzzinvalid123"
+        },
+        {
+            "id": "nonexistent-setting",
+            "query": "nonexistentsetting999"
+        }
+    ]
+}
+```
+
+The reusable data loader is located at:
+
+```text
+utils/data_loader.py
+```
+
+Pytest parameterisation generates independent test cases
+from the external test data.
+
+Example test identifiers:
+
+```text
+test_valid_settings_search[wifi]
+test_valid_settings_search[bluetooth]
+test_valid_settings_search[display]
+test_invalid_settings_search[invalid-query]
+test_invalid_settings_search[nonexistent-setting]
+```
+
+Additional scenarios can be introduced by extending the
+JSON test data without duplicating test implementation.
 
 ## Test Reporting
 
-Generate a self-contained HTML report:
+The framework automatically generates an HTML test report
+through the Pytest configuration.
+
+Reports are generated at:
+
+```text
+reports/report.html
+```
+
+Generate a self-contained HTML report explicitly:
 
 ```powershell
-python -m pytest -v --html=reports/report.html --self-contained-html
+python -m pytest -n 0 -v --html=reports/report.html --self-contained-html
+```
+
+Generate a combined parallel execution report:
+
+```powershell
+python -m pytest -n 2 -v --html=reports/report.html --self-contained-html
 ```
 
 Open the report:
@@ -260,6 +699,8 @@ The report provides:
 - Environment information
 - Failure details
 - Embedded failure screenshots
+- Application diagnostics
+- Combined results from parallel workers
 
 ## Logging
 
@@ -269,11 +710,17 @@ visibility into test execution.
 Logging includes:
 
 - Test lifecycle events
+- Pytest worker identification
+- Assigned Android device
+- Assigned UiAutomator2 system port
+- Appium server connection
 - Appium session creation
 - Element identification
 - Element interactions
 - Test teardown
 - Screenshot capture
+- XML page source capture
+- Application diagnostics capture
 - Error information
 
 Centralised logging improves debugging, traceability
@@ -282,24 +729,126 @@ and investigation of test failures.
 ## Failure Handling
 
 When a test fails during its execution phase, the framework
-automatically attempts to capture a screenshot before
-closing the Appium session.
+automatically attempts to capture diagnostic information
+before closing the Appium session.
 
-Screenshots are saved in the screenshots directory and
-attached to the HTML test report when capture succeeds.
+### Failure Diagnostic Artifacts
 
-Screenshot capture errors are logged to support
-failure investigation.
+The framework captures:
+
+- PNG failure screenshot
+- XML Android UI hierarchy
+- TXT application diagnostics
+- Embedded HTML report screenshot
+- Application diagnostics attached to the HTML report
+
+Diagnostic files are stored in:
+
+```text
+screenshots/
+```
+
+### Worker-Specific Filenames
+
+Failure artifacts include the worker ID, test name
+and a timestamp with microsecond precision.
+
+Example:
+
+```text
+screenshots/
+|
+|-- gw0_test_settings_search_is_displayed_TIMESTAMP.png
+|-- gw0_test_settings_search_is_displayed_TIMESTAMP.xml
+|-- gw0_test_settings_search_is_displayed_TIMESTAMP.txt
+```
+
+Worker-specific filenames help prevent artifact collisions
+during parallel test execution.
+
+### Application Diagnostics
+
+The diagnostics file includes:
+
+- Test name
+- Timestamp
+- Pytest worker ID
+- Android device UDID
+- UiAutomator2 system port
+- Appium session ID
+- Current application package
+- Current application activity
+
+Example:
+
+```text
+Test: test_settings_search_is_displayed
+Timestamp: 20261204_105030_823072
+Worker ID: gw0
+Device UDID: emulator-5554
+System port: 8200
+Session ID: <Appium session ID>
+Current package: com.android.settings
+Current activity: .Settings
+```
+
+Each diagnostic capture operation is handled independently.
+
+Diagnostic capture errors are logged to support failure
+investigation without unnecessarily preventing the
+remaining diagnostic operations.
+
+### Parallel Failure Verification
+
+Failure handling was validated by intentionally failing
+one test during a two-worker parallel execution run.
+
+| Verification | Result |
+| --- | --- |
+| Intentional failure captured | Passed |
+| Remaining 11 tests completed | Passed |
+| Embedded failure screenshot | Passed |
+| PNG screenshot generated | Passed |
+| XML page source generated | Passed |
+| TXT diagnostics generated | Passed |
+| Worker identification | Passed |
+| Device identification | Passed |
+| System port identification | Passed |
+| Appium session teardown | Passed |
+| Combined HTML report | Passed |
+
+The intentional failure was subsequently removed and
+all 12 tests passed during the final parallel regression run.
 
 ## Current Test Coverage
+
+The framework currently contains 12 automated Android
+test scenarios.
 
 | Test Scenario | Test Type |
 | --- | --- |
 | Verify Settings search is displayed | Smoke / Regression |
 | Verify Network and Internet navigation | Regression |
+| Verify Connected Devices navigation | Regression |
+| Verify Apps navigation | Regression |
+| Verify Display navigation | Regression |
+| Verify back navigation | Regression |
+| Verify valid Wi-Fi search | Data-driven / Positive |
+| Verify valid Bluetooth search | Data-driven / Positive |
+| Verify valid Display search | Data-driven / Positive |
+| Verify invalid search query | Data-driven / Negative |
+| Verify nonexistent setting search | Data-driven / Negative |
+| Verify search input functionality | Regression |
 
-Both test scenarios have been successfully executed locally
-and through the GitHub Actions CI pipeline.
+### Execution Summary
+
+| Execution Type | Result |
+| --- | --- |
+| Local sequential execution | 12/12 passed |
+| Local parallel execution | 12/12 passed |
+| Parallel failure diagnostics | Verified |
+| Invalid worker count validation | Verified |
+| Application diagnostics | Verified |
 
 ## Design Principles
 
@@ -310,8 +859,13 @@ and through the GitHub Actions CI pipeline.
 - Configuration-driven execution
 - Independent test execution
 - Centralised driver management
+- Centralised capabilities management
+- Separation of test data from test logic
+- Scalable test execution
 - Automated test execution
 - Test failure traceability
+- Parallel execution isolation
+- Environment portability
 
 ## Continuous Integration (CI)
 
@@ -383,10 +937,22 @@ Git Push / Pull Request / Manual Trigger
        Publish Workflow Status
 ```
 
+### CI Execution Strategy
+
+The current GitHub Actions workflow uses a single
+Android emulator for sequential test execution.
+
+Local parallel execution is supported independently
+through environment-based device configuration.
+
+Future CI enhancements may introduce multiple Android
+emulators or a matrix-based execution strategy.
+
 ### CI Test Artifacts
 
-Test reports and available failure screenshots can be
-downloaded from the GitHub Actions workflow artifacts.
+Test reports and available failure artifacts can be
+downloaded from the GitHub Actions workflow artifacts,
+depending on the workflow artifact configuration.
 
 To access the artifacts:
 
@@ -408,23 +974,28 @@ View workflow executions:
 ## Future Enhancements
 
 - Cross-platform Android and iOS support
-- Parallel test execution
-- Data-driven testing
-- Parameterised test scenarios
+- Physical Android device testing
+- Multiple Android version testing
+- Parallel execution within GitHub Actions
+- Matrix-based CI execution
+- Automatic device connectivity validation
+- Device-aware automatic worker selection
 - Additional gesture utilities
 - Expanded mobile test coverage
 - Cloud device testing integration
-- Enhanced reporting
-- Multi-device testing
-- Multiple Android version testing
+- Advanced reporting and historical test trends
 - Scheduled regression test execution
 - Docker integration where appropriate
 - API and mobile integration testing
 - Automated code quality checks
+- Framework-level unit testing
+- Test execution retry strategies
+- Performance and reliability testing
 
 ## Author
 
 Developed as a mobile automation framework project
 demonstrating modern software quality engineering practices,
-test automation architecture, mobile application testing
+test automation architecture, scalable mobile application
+testing, parallel execution, automated failure diagnostics
 and continuous integration.
