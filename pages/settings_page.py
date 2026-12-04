@@ -78,7 +78,8 @@ class SettingsPage(BasePage):
 
     NO_SEARCH_RESULTS = (
         AppiumBy.XPATH,
-        '//*[contains(@resource-id, ":id/no_results_text")]'
+        '//*[contains(@resource-id, ":id/no_results_text") '
+        'or (@class="android.widget.TextView" and @text="No results")]'
     )
 
     # Application lifecycle
