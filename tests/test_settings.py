@@ -120,10 +120,21 @@ def test_invalid_settings_search(driver, query):
     settings_page.open_search()
     settings_page.search_for(query)
 
-    assert settings_page.is_no_results_displayed()
+    assert settings_page.is_no_results_displayed(), (
+        f"No results message was not displayed for '{query}'"
+    )
 
-    assert settings_page.get_no_results_text() == (
+    actual_text = settings_page.get_no_results_text().strip()
+
+    # Support local and GitHub Actions Android emulators
+    expected_messages = [
+        "No results",
         f"No results for {query}"
+    ]
+
+    assert actual_text in expected_messages, (
+        f"Unexpected no results message: '{actual_text}'. "
+        f"Expected one of: {expected_messages}"
     )
 
 
