@@ -1,5 +1,13 @@
 import pytest
 from pages.settings_page import SettingsPage
+from utils.data_loader import load_test_data
+
+
+# Load external test data
+TEST_DATA = load_test_data("settings_data.json")
+
+VALID_SEARCHES = TEST_DATA["valid_searches"]
+INVALID_SEARCHES = TEST_DATA["invalid_searches"]
 
 
 @pytest.mark.mobile
@@ -76,17 +84,19 @@ def test_back_navigation(driver):
     assert settings_page.is_search_displayed()
 
 
-# Positive search tests
+# Positive data-driven search tests
 @pytest.mark.mobile
 @pytest.mark.regression
 @pytest.mark.parametrize(
     "query, expected_result",
     [
-        ("Wi-Fi", "Wi-Fi"),
-        ("Bluetooth", "Bluetooth"),
-        ("Display", "Display"),
-    ],
-    ids=["wifi", "bluetooth", "display"]
+        pytest.param(
+            data["query"],
+            data["expected_result"],
+            id=data["id"]
+        )
+        for data in VALID_SEARCHES
+    ]
 )
 def test_valid_settings_search(driver, query, expected_result):
 
@@ -101,16 +111,18 @@ def test_valid_settings_search(driver, query, expected_result):
     ), f"Expected search result '{expected_result}' was not displayed"
 
 
-# Negative search tests
+# Negative data-driven search tests
 @pytest.mark.mobile
 @pytest.mark.regression
 @pytest.mark.parametrize(
     "query",
     [
-        "zzzzinvalid123",
-        "nonexistentsetting999",
-    ],
-    ids=["invalid-query", "nonexistent-setting"]
+        pytest.param(
+            data["query"],
+            id=data["id"]
+        )
+        for data in INVALID_SEARCHES
+    ]
 )
 def test_invalid_settings_search(driver, query):
 

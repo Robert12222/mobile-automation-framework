@@ -1,0 +1,30 @@
+
+{
+    "valid_searches": [
+        {
+            "id": "wifi",
+            "query": "Wi-Fi",
+            "expected_result": "Wi-Fi"
+        },
+        {
+            "id": "bluetooth",
+            "query": "Bluetooth",
+            "expected_result": "Bluetooth"
+        },
+        {
+            "id": "display",
+            "query": "Display",
+            "expected_result": "Display"
+        }
+    ],
+    "invalid_searches": [
+        {
+            "id": "invalid-query",
+            "query": "zzzzinvalid123"
+        },
+        {
+            "id": "nonexistent-setting",
+            "query": "nonexistentsetting999"
+        }
+    ]
+}
