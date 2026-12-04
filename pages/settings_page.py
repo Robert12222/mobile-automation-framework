@@ -1,5 +1,13 @@
-
 from appium.webdriver.common.appiumby import AppiumBy
+from appium.webdriver.applicationstate import ApplicationState
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.common.exceptions import (
+    TimeoutException,
+    WebDriverException,
+    NoSuchElementException,
+    StaleElementReferenceException
+)
 from pages.base_page import BasePage
 from config.settings import Settings
 
@@ -58,7 +66,6 @@ class SettingsPage(BasePage):
     )
 
     # Cross-environment search locators
-    # Supports local and GitHub Actions Android emulators
     SEARCH_INPUT = (
         AppiumBy.XPATH,
         '//*[@resource-id="android:id/search_src_text" '
@@ -83,15 +90,107 @@ class SettingsPage(BasePage):
     )
 
     # Application lifecycle
+    def wait_for_app_foreground(self):
+
+        self.logger.info(
+            f"Waiting for application foreground: {Settings.APP_PACKAGE}"
+        )
+
+        try:
+            WebDriverWait(
+                self.driver,
+                Settings.EXPLICIT_WAIT,
+                poll_frequency=0.5
+            ).until(
+                lambda driver: driver.query_app_state(
+                    Settings.APP_PACKAGE
+                ) == ApplicationState.RUNNING_IN_FOREGROUND
+            )
+
+        except TimeoutException as error:
+
+            message = (
+                f"Application '{Settings.APP_PACKAGE}' "
+                f"did not enter the foreground within "
+                f"{Settings.EXPLICIT_WAIT} seconds."
+            )
+
+            self.logger.error(message)
+
+            raise TimeoutException(message) from error
+
+        self.logger.info("Application is running in the foreground")
+
+    # Application readiness
+    def wait_for_settings_ready(self):
+
+        self.logger.info("Waiting for main Settings screen")
+
+        def settings_screen_ready(driver):
+
+            try:
+                return EC.visibility_of_element_located(
+                    self.SEARCH_SETTINGS
+                )(driver)
+
+            except (
+                NoSuchElementException,
+                StaleElementReferenceException
+            ):
+                return False
+
+            except WebDriverException as error:
+
+                # Handle only the known transient accessibility error
+                if (
+                    "waiting for the root AccessibilityNodeInfo"
+                    in str(error)
+                ):
+
+                    self.logger.warning(
+                        "Android accessibility hierarchy is "
+                        "temporarily unavailable. Retrying readiness check."
+                    )
+
+                    return False
+
+                # Unexpected WebDriver errors must not be suppressed
+                raise
+
+        try:
+            WebDriverWait(
+                self.driver,
+                Settings.EXPLICIT_WAIT,
+                poll_frequency=0.5
+            ).until(settings_screen_ready)
+
+        except TimeoutException as error:
+
+            message = (
+                "Main Settings screen did not become ready "
+                f"within the configured {Settings.EXPLICIT_WAIT}-second "
+                "explicit wait."
+            )
+
+            self.logger.error(message)
+
+            raise TimeoutException(message) from error
+
+        self.logger.info("Main Settings screen is ready")
+
+    # Restart and initialise Settings
     def open_settings(self):
+
         self.logger.info("Restarting Settings application")
 
         self.driver.terminate_app(Settings.APP_PACKAGE)
+
+        self.logger.info("Activating Settings application")
+
         self.driver.activate_app(Settings.APP_PACKAGE)
 
-        self.find_element(self.SEARCH_SETTINGS)
-
-        self.logger.info("Main Settings screen is ready")
+        self.wait_for_app_foreground()
+        self.wait_for_settings_ready()
 
     # Navigation actions
     def is_search_displayed(self):
@@ -126,27 +225,49 @@ class SettingsPage(BasePage):
         return self.is_displayed(self.BRIGHTNESS_LEVEL)
 
     def navigate_back(self):
-        self.logger.info("Navigating back to main Settings screen")
+
+        self.logger.info(
+            "Navigating back to main Settings screen"
+        )
 
         self.click(self.NAVIGATE_UP)
 
-        self.find_element(self.SEARCH_SETTINGS)
+        self.wait_for_settings_ready()
 
         self.logger.info("Returned to main Settings screen")
 
     def press_system_back(self):
+
         self.logger.info("Pressing Android system Back button")
 
         self.driver.back()
 
     # Search actions
     def open_search(self):
+
+        self.logger.info("Opening Settings search")
+
         self.click(self.SEARCH_SETTINGS)
-        self.find_element(self.SEARCH_INPUT)
+
+        self.wait_for_visibility(self.SEARCH_INPUT)
+
+        self.logger.info("Search input is ready")
 
     def search_for(self, query):
+
         self.logger.info(f"Searching for: {query}")
+
         self.enter_text(self.SEARCH_INPUT, query)
+
+        self._wait_for(
+            lambda driver: driver.find_element(
+                *self.SEARCH_INPUT
+            ).text == query,
+            self.SEARCH_INPUT,
+            "waiting for search input to match query"
+        )
+
+        self.logger.info(f"Search query entered successfully: {query}")
 
     def is_search_input_displayed(self):
         return self.is_displayed(self.SEARCH_INPUT)
@@ -161,6 +282,7 @@ class SettingsPage(BasePage):
         return self.is_displayed(self.SEARCH_RESULTS_LIST)
 
     def is_search_result_displayed(self, result_text):
+
         locator = (
             AppiumBy.XPATH,
             f'//android.widget.TextView'

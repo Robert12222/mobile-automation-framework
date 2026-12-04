@@ -43,7 +43,10 @@ continuous integration through GitHub Actions.
 - Reusable BasePage methods
 - Centralised environment configuration
 - Centralised Android capabilities configuration
-- Explicit waits
+- Centralised explicit waits with descriptive timeout messages
+- Stale element recovery for supported element interactions
+- Application foreground and main-screen readiness checks
+- XPath-based text lookup and bounded scroll gestures
 - Pytest fixtures
 - Automated test setup and teardown
 - Independent Appium sessions
@@ -382,6 +385,56 @@ http://127.0.0.1:4723/status
 A single Appium server can manage multiple independent
 Android automation sessions.
 
+### Recommended Local Emulator Configuration
+
+The following configuration was used as a starting point for stable
+local two-emulator execution on a Windows 11 laptop with a Ryzen 9
+5900HX, 64 GB RAM and NVIDIA RTX 3070 Laptop GPU:
+
+| Setting | Recommended local configuration |
+| --- | --- |
+| Device profile | Pixel 7 Pro |
+| System image | Android 14 (API 34), Google Play, x86_64 |
+| RAM per emulator | 4096 MB |
+| CPU cores per emulator | 4 |
+| Graphics | Hardware acceleration where supported |
+| Boot | Cold boot after configuration changes |
+
+On Windows hybrid-GPU systems, the emulator.exe and
+qemu-system-x86_64.exe applications can be assigned the high-performance
+GPU preference under Settings > System > Display > Graphics.
+Restart the emulators after changing their configuration.
+
+Verify the memory available inside each running emulator:
+
+```powershell
+adb -s emulator-5554 shell cat /proc/meminfo | Select-String "MemTotal"
+adb -s emulator-5556 shell cat /proc/meminfo | Select-String "MemTotal"
+```
+
+The local devices reported approximately 4 GB of guest RAM each after
+optimisation. These settings are recommendations, not minimum framework
+requirements or changes required in the CI workflow. GPU preference does
+not guarantee that every rendering operation uses the discrete GPU.
+
+### Element Synchronisation and Application Lifecycle
+
+BasePage centralises presence, visibility, clickability and invisibility
+waits. Timeout errors include the operation, locator and configured
+wait duration. Supported interactions recover from stale element
+references by locating the element again.
+
+SettingsPage restarts the target application and checks foreground
+and main-screen readiness before navigation. Text-based scrolling uses
+XPath lookup and bounded mobile scroll gestures instead of the deprecated
+ANDROID_UIAUTOMATOR locator strategy.
+
+Earlier local failures included an Android Settings application not
+responding (ANR) dialog. Failure screenshots and diagnostic logs helped
+identify this condition. Subsequent runs passed after emulator and
+framework improvements; the individual contribution of each change
+has not been isolated.
+
 ## Running Tests
 
 ### Run All Tests Sequentially
@@ -567,44 +620,50 @@ multi-device testing and single-device CI environments.
 
 ## Performance Benchmark
 
-Parallel execution was benchmarked locally using the
-12-test Android regression suite.
+The 12-test Android regression suite was benchmarked locally using
+sequential and two-worker parallel execution.
 
-| Execution Mode | Workers | Tests Passed | Duration |
-| --- | --- | --- | --- |
-| Sequential | 1 | 12/12 | 152.37 seconds |
-| Initial Parallel | 2 | 12/12 | 85.55 seconds |
-| Dynamic Parallel | 2 | 12/12 | 79.23 seconds |
-| Final Parallel | 2 | 12/12 | 78.32 seconds |
-| Parallel after Logcat integration | 2 | 12/12 | 91.33 seconds |
+### Latest Validated Results (4 December 2026)
 
-### Measured Performance Improvement
+| Execution Mode | Workers | Tests Passed | Warnings | Duration |
+| --- | --- | --- | --- | --- |
+| Sequential | 1 | 12/12 | 0 | 121.40 seconds |
+| Parallel | 2 | 12/12 | 0 | 72.26 seconds |
 
 | Metric | Result |
 | --- | --- |
-| Sequential execution | 152.37 seconds |
-| Parallel execution | 78.32 seconds |
-| Execution time saved | 74.05 seconds |
-| Execution time reduction | 48.6% |
-| Execution speedup | 1.95x |
+| Execution time saved | 49.14 seconds |
+| Execution time reduction | 40.5% |
+| Execution speedup | 1.68x |
 | Test pass rate | 100% |
 
-Parallel execution achieved an observed 48.6% reduction
-in regression execution time across two Android emulators.
+### Historical Successful Runs
 
-The latest parallel regression run after Logcat integration
-completed in 91.33 seconds with all 12 tests passing.
-This represents a 40.1% reduction against the recorded
-sequential baseline. Logcat capture runs on failure, so
-normal run-to-run variation should not be attributed to it
-without further benchmarking.
+| Execution Mode | Workers | Tests Passed | Duration |
+| --- | --- | --- | --- |
+| Earlier sequential baseline | 1 | 12/12 | 152.37 seconds |
+| Initial parallel | 2 | 12/12 | 85.55 seconds |
+| Dynamic parallel | 2 | 12/12 | 79.23 seconds |
+| Earlier parallel benchmark | 2 | 12/12 | 78.32 seconds |
+| Parallel after Logcat integration | 2 | 12/12 | 91.33 seconds |
+| Optimised parallel run 1 | 2 | 12/12 | 80.29 seconds |
+| Optimised parallel run 2 | 2 | 12/12 | 76.79 seconds |
+| Optimised parallel run 3 | 2 | 12/12 | 71.27 seconds |
+| Updated BasePage parallel run | 2 | 12/12 | 72.26 seconds |
 
-These results represent individual local test runs rather
-than an averaged performance benchmark.
+The earlier 152.37-second sequential and 78.32-second parallel runs
+showed a 48.6% time reduction. The latest comparison uses the updated
+framework and optimised local emulator environment instead.
 
-Actual execution times may vary depending on hardware,
-CPU utilisation, available memory, emulator performance
-and application behaviour.
+Four consecutive successful parallel runs produced 48 passing test
+executions. The latest parallel and sequential runs also completed
+without the previous locator deprecation warning.
+
+These are individual local runs, not averaged or controlled benchmarks.
+Actual execution times depend on hardware, emulator configuration,
+resource utilisation and application behaviour. Improvements cannot be
+attributed to any single configuration or code change without controlled
+benchmarking. Logcat capture runs on failure.
 
 ## Data-Driven Testing Implementation
 
@@ -882,7 +941,7 @@ failure in the smoke test. The assertion was removed after verification.
 | Android Logcat HTML attachment | Verified |
 | Saved Logcat contents | Verified |
 | Appium session teardown | Verified |
-| Final parallel regression | 12/12 passed in 91.33 seconds |
+| Parallel regression after Logcat integration | 12/12 passed in 91.33 seconds |
 | CI verification of Logcat enhancement | Pending |
 
 ## Current Test Coverage
@@ -909,12 +968,13 @@ test scenarios.
 
 | Execution Type | Result |
 | --- | --- |
-| Local sequential execution | 12/12 passed |
-| Local parallel execution | 12/12 passed |
+| Local sequential execution | 12/12 passed in 121.40 seconds; no warnings |
+| Local parallel execution | 12/12 passed in 72.26 seconds; no warnings |
 | Parallel failure diagnostics | Verified |
 | Invalid worker count validation | Verified |
 | Application diagnostics | Verified |
 | Android Logcat diagnostics | Verified locally |
+| Latest framework changes in CI | Pending |
 
 ## Design Principles
 
@@ -1007,64 +1067,3 @@ Git Push / Pull Request / Manual Trigger
 
 The current GitHub Actions workflow uses a single
 Android emulator for sequential test execution.
-
-Local parallel execution is supported independently
-through environment-based device configuration.
-
-Future CI enhancements may introduce multiple Android
-emulators or a matrix-based execution strategy.
-
-### CI Test Artifacts
-
-Test reports and available failure artifacts can be
-downloaded from the GitHub Actions workflow artifacts,
-depending on the workflow artifact configuration. Android Logcat
-files are stored alongside other failure artifacts; their capture
-and publication in CI remain to be verified for this enhancement.
-
-To access the artifacts:
-
-1. Open the GitHub repository.
-2. Select the Actions tab.
-3. Select a workflow execution.
-4. Navigate to the Artifacts section.
-5. Download the available test artifacts.
-
-### Workflow Status
-
-The workflow status badge at the top of this README
-displays the latest CI execution status for the main branch.
-
-View workflow executions:
-
-[GitHub Actions](https://github.com/Robert12222/mobile-automation-framework/actions)
-
-## Future Enhancements
-
-- Cross-platform Android and iOS support
-- Physical Android device testing
-- Multiple Android version testing
-- Parallel execution within GitHub Actions
-- Matrix-based CI execution
-- Automatic device connectivity validation
-- Device-aware automatic worker selection
-- Additional gesture utilities
-- Expanded mobile test coverage
-- Cloud device testing integration
-- Advanced reporting and historical test trends
-- Scheduled regression test execution
-- Docker integration where appropriate
-- API and mobile integration testing
-- Automated code quality checks
-- Improved exception handling and element synchronisation
-- Framework-level unit testing
-- Test execution retry strategies
-- Performance and reliability testing
-
-## Author
-
-Developed as a mobile automation framework project
-demonstrating modern software quality engineering practices,
-test automation architecture, scalable mobile application
-testing, parallel execution, automated failure diagnostics,
-Android Logcat integration and continuous integration.
