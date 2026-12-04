@@ -26,6 +26,7 @@ continuous integration through GitHub Actions.
 - JSON
 - Android Studio
 - Android SDK
+- Android Debug Bridge (ADB)
 - Android Emulator
 - Git
 - GitHub
@@ -80,6 +81,8 @@ continuous integration through GitHub Actions.
 - HTML test reporting
 - XML page source capture
 - Application diagnostics capture
+- Automatic device-specific Android Logcat capture on failure
+- Android Logcat attachment in HTML reports
 - Worker-specific diagnostic filenames
 - Device UDID and system port identification
 - Appium session identification
@@ -573,6 +576,7 @@ Parallel execution was benchmarked locally using the
 | Initial Parallel | 2 | 12/12 | 85.55 seconds |
 | Dynamic Parallel | 2 | 12/12 | 79.23 seconds |
 | Final Parallel | 2 | 12/12 | 78.32 seconds |
+| Parallel after Logcat integration | 2 | 12/12 | 91.33 seconds |
 
 ### Measured Performance Improvement
 
@@ -587,6 +591,13 @@ Parallel execution was benchmarked locally using the
 
 Parallel execution achieved an observed 48.6% reduction
 in regression execution time across two Android emulators.
+
+The latest parallel regression run after Logcat integration
+completed in 91.33 seconds with all 12 tests passing.
+This represents a 40.1% reduction against the recorded
+sequential baseline. Logcat capture runs on failure, so
+normal run-to-run variation should not be attributed to it
+without further benchmarking.
 
 These results represent individual local test runs rather
 than an averaged performance benchmark.
@@ -700,6 +711,7 @@ The report provides:
 - Failure details
 - Embedded failure screenshots
 - Application diagnostics
+- Android Logcat attachment (last 200 lines) on failure
 - Combined results from parallel workers
 
 ## Logging
@@ -721,6 +733,7 @@ Logging includes:
 - Screenshot capture
 - XML page source capture
 - Application diagnostics capture
+- Android Logcat capture and attachment status
 - Error information
 
 Centralised logging improves debugging, traceability
@@ -739,6 +752,8 @@ The framework captures:
 - PNG failure screenshot
 - XML Android UI hierarchy
 - TXT application diagnostics
+- TXT Android Logcat output
+- Android Logcat excerpt attached to the HTML report
 - Embedded HTML report screenshot
 - Application diagnostics attached to the HTML report
 
@@ -761,6 +776,7 @@ screenshots/
 |-- gw0_test_settings_search_is_displayed_TIMESTAMP.png
 |-- gw0_test_settings_search_is_displayed_TIMESTAMP.xml
 |-- gw0_test_settings_search_is_displayed_TIMESTAMP.txt
+|-- gw0_test_settings_search_is_displayed_TIMESTAMP_logcat.txt
 ```
 
 Worker-specific filenames help prevent artifact collisions
@@ -798,6 +814,39 @@ Diagnostic capture errors are logged to support failure
 investigation without unnecessarily preventing the
 remaining diagnostic operations.
 
+### Android Logcat Capture
+
+On a test execution failure, the framework attempts to collect
+Android Logcat output from the device assigned to the failing
+Pytest worker before closing its Appium session.
+
+The capture uses device-specific ADB commands so parallel workers
+collect logs from their own Android devices. The configured capture
+requests up to 3,000 recent Logcat entries and uses a 30-second
+command timeout. The last 200 lines are attached to the HTML report
+under Android Logcat - Last 200 Lines.
+
+Logcat files are saved in the screenshots directory with the worker
+ID, test name and timestamp. Sequential execution uses the master
+worker identifier, while parallel execution uses identifiers such
+as gw0 and gw1.
+
+Capture errors are logged independently to preserve the original
+test failure and allow other diagnostic operations to complete.
+
+To inspect the latest saved Logcat file locally:
+
+```powershell
+Get-ChildItem screenshots -Filter "*_logcat.txt" |
+    Sort-Object LastWriteTime -Descending |
+    Select-Object -First 1 |
+    Get-Content -Tail 20
+```
+
+Logcat output can include Android system messages, Appium activity,
+process IDs, timestamps and application diagnostic information.
+Review diagnostic artifacts for sensitive information before sharing.
+
 ### Parallel Failure Verification
 
 Failure handling was validated by intentionally failing
@@ -819,6 +868,22 @@ one test during a two-worker parallel execution run.
 
 The intentional failure was subsequently removed and
 all 12 tests passed during the final parallel regression run.
+
+### Logcat Failure Verification
+
+Logcat capture was validated using a temporary intentional assertion
+failure in the smoke test. The assertion was removed after verification.
+
+| Verification | Result |
+| --- | --- |
+| Parallel execution with two workers | 11 passed, 1 intentional failure |
+| Sequential smoke execution | 1 intentional failure, 11 deselected |
+| Worker-specific Logcat files | Verified |
+| Android Logcat HTML attachment | Verified |
+| Saved Logcat contents | Verified |
+| Appium session teardown | Verified |
+| Final parallel regression | 12/12 passed in 91.33 seconds |
+| CI verification of Logcat enhancement | Pending |
 
 ## Current Test Coverage
 
@@ -849,6 +914,7 @@ test scenarios.
 | Parallel failure diagnostics | Verified |
 | Invalid worker count validation | Verified |
 | Application diagnostics | Verified |
+| Android Logcat diagnostics | Verified locally |
 
 ## Design Principles
 
@@ -952,7 +1018,9 @@ emulators or a matrix-based execution strategy.
 
 Test reports and available failure artifacts can be
 downloaded from the GitHub Actions workflow artifacts,
-depending on the workflow artifact configuration.
+depending on the workflow artifact configuration. Android Logcat
+files are stored alongside other failure artifacts; their capture
+and publication in CI remain to be verified for this enhancement.
 
 To access the artifacts:
 
@@ -988,6 +1056,7 @@ View workflow executions:
 - Docker integration where appropriate
 - API and mobile integration testing
 - Automated code quality checks
+- Improved exception handling and element synchronisation
 - Framework-level unit testing
 - Test execution retry strategies
 - Performance and reliability testing
@@ -997,5 +1066,5 @@ View workflow executions:
 Developed as a mobile automation framework project
 demonstrating modern software quality engineering practices,
 test automation architecture, scalable mobile application
-testing, parallel execution, automated failure diagnostics
-and continuous integration.
+testing, parallel execution, automated failure diagnostics,
+Android Logcat integration and continuous integration.

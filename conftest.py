@@ -1,6 +1,7 @@
 import pytest
 import pytest_html
 import re
+import subprocess
 from pathlib import Path
 from datetime import datetime
 from drivers.driver_factory import DriverFactory
@@ -53,6 +54,45 @@ def get_device_config(worker_id):
     system_port = Settings.SYSTEM_PORT + worker_index
 
     return device_udid, system_port
+
+
+# Capture Android Logcat logs
+def capture_logcat(device_udid, logcat_path):
+
+    logger.info(
+        f"Capturing Android Logcat for device: {device_udid}"
+    )
+
+    result = subprocess.run(
+        [
+            "adb",
+            "-s",
+            device_udid,
+            "logcat",
+            "-d",
+            "-v",
+            "threadtime",
+            "-t",
+            "3000"
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+        check=True
+    )
+
+    logcat_path.write_text(
+        result.stdout,
+        encoding="utf-8"
+    )
+
+    logger.info(
+        f"Android Logcat saved: {logcat_path}"
+    )
+
+    return result.stdout
 
 
 @pytest.fixture
@@ -122,6 +162,7 @@ def pytest_runtest_makereport(item, call):
         screenshot_path = screenshot_dir / f"{filename}.png"
         xml_path = screenshot_dir / f"{filename}.xml"
         diagnostics_path = screenshot_dir / f"{filename}.txt"
+        logcat_path = screenshot_dir / f"{filename}_logcat.txt"
 
         extras = getattr(report, "extras", [])
 
@@ -211,6 +252,58 @@ def pytest_runtest_makereport(item, call):
         except Exception:
             logger.exception(
                 "Failed to capture application diagnostics"
+            )
+
+        # Capture Android Logcat
+        try:
+            device_udid, _ = get_device_config(worker_id)
+
+            logcat_output = capture_logcat(
+                device_udid,
+                logcat_path
+            )
+
+            if logcat_output.strip():
+
+                # Include recent logs in the HTML report
+                logcat_preview = "\n".join(
+                    logcat_output.splitlines()[-200:]
+                )
+
+                extras.append(
+                    pytest_html.extras.text(
+                        logcat_preview,
+                        name="Android Logcat - Last 200 Lines"
+                    )
+                )
+
+                logger.info(
+                    "Android Logcat attached to HTML report"
+                )
+
+            else:
+                logger.warning(
+                    f"No Logcat output returned for {device_udid}"
+                )
+
+        except subprocess.TimeoutExpired:
+            logger.exception(
+                "Android Logcat capture timed out"
+            )
+
+        except subprocess.CalledProcessError as error:
+            logger.error(
+                f"ADB Logcat command failed: {error.stderr}"
+            )
+
+        except FileNotFoundError:
+            logger.exception(
+                "ADB executable not found. Check Android SDK PATH."
+            )
+
+        except Exception:
+            logger.exception(
+                "Failed to capture Android Logcat"
             )
 
         report.extras = extras
