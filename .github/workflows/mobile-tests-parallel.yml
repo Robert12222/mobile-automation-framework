@@ -342,6 +342,11 @@ jobs:
             done
           '
 
+      - name: Verify Settings search readiness
+        timeout-minutes: 10
+        run: |
+          python -m utils.search_readiness
+
       - name: Run parallel Android automation tests
         run: |
           python -m pytest -n 2 -v
