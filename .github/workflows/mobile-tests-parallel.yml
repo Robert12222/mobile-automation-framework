@@ -83,6 +83,7 @@ jobs:
       - name: Configure Android AVD directory
         run: |
           mkdir -p "$HOME/.android/avd"
+          mkdir -p reports screenshots
 
           echo "ANDROID_AVD_HOME=$HOME/.android/avd" >> "$GITHUB_ENV"
 
@@ -130,55 +131,196 @@ jobs:
 
           echo "Both Android virtual devices verified successfully"
 
-      - name: Start Android emulators
+      - name: Configure ADB authentication
         run: |
-          mkdir -p reports screenshots
+          mkdir -p "$HOME/.android"
 
+          adb kill-server || true
+
+          if [ ! -f "$HOME/.android/adbkey" ]; then
+            adb keygen "$HOME/.android/adbkey"
+          fi
+
+          chmod 600 "$HOME/.android/adbkey"
+
+          test -s "$HOME/.android/adbkey"
+          test -s "$HOME/.android/adbkey.pub"
+
+          export ADB_VENDOR_KEYS="$HOME/.android/adbkey"
+
+          echo "ADB_VENDOR_KEYS=$ADB_VENDOR_KEYS" >> "$GITHUB_ENV"
+
+          adb start-server
+          adb version
+          adb devices -l
+
+          echo "ADB authentication configured successfully"
+
+      - name: Verify runner resources
+        run: |
+          echo "Available CPU cores:"
+          nproc
+
+          echo "Available memory:"
+          free -h
+
+          echo "Available disk space:"
+          df -h
+
+          echo "Checking emulator acceleration:"
+          emulator -accel-check
+
+      - name: Start first Android emulator
+        run: |
           nohup emulator -avd Pixel_7_Worker_0 \
             -port 5554 \
             -no-window \
             -no-audio \
             -no-boot-anim \
             -no-snapshot \
+            -no-metrics \
             -gpu swiftshader_indirect \
             -memory 2048 \
             -cores 2 \
             > reports/emulator-5554.log 2>&1 &
 
+          echo $! > reports/emulator-5554.pid
+
+          echo "Emulator 5554 launched"
+
+      - name: Wait for first Android emulator
+        run: |
+          device="emulator-5554"
+
+          echo "Waiting for $device"
+
+          deadline=$((SECONDS + 300))
+
+          while true; do
+            state=$(timeout 10 adb -s "$device" get-state 2>/dev/null || true)
+
+            echo "$device ADB state: ${state:-not connected}"
+
+            if [ "$state" = "device" ]; then
+              boot=$(timeout 10 adb -s "$device" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+
+              if [ "$boot" = "1" ]; then
+                break
+              fi
+            fi
+
+            if ! kill -0 "$(cat reports/emulator-5554.pid)" 2>/dev/null; then
+              echo "::error::Emulator 5554 process stopped"
+              tail -n 80 reports/emulator-5554.log
+              exit 1
+            fi
+
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::Emulator 5554 readiness timeout"
+              adb devices -l
+              tail -n 80 reports/emulator-5554.log
+              exit 1
+            fi
+
+            sleep 5
+          done
+
+          adb -s "$device" shell input keyevent 82
+
+          adb -s "$device" shell settings put global window_animation_scale 0
+          adb -s "$device" shell settings put global transition_animation_scale 0
+          adb -s "$device" shell settings put global animator_duration_scale 0
+
+          adb devices -l
+
+          echo "$device is ready"
+
+      - name: Start second Android emulator
+        run: |
           nohup emulator -avd Pixel_7_Worker_1 \
             -port 5556 \
             -no-window \
             -no-audio \
             -no-boot-anim \
             -no-snapshot \
+            -no-metrics \
             -gpu swiftshader_indirect \
             -memory 2048 \
             -cores 2 \
             > reports/emulator-5556.log 2>&1 &
 
-      - name: Wait for Android emulators
+          echo $! > reports/emulator-5556.pid
+
+          echo "Emulator 5556 launched"
+
+      - name: Wait for second Android emulator
         run: |
-          for device in emulator-5554 emulator-5556; do
-            echo "Waiting for $device"
+          device="emulator-5556"
 
-            timeout 600 adb -s "$device" wait-for-device
+          echo "Waiting for $device"
 
-            timeout 600 bash -c "
-              until adb -s $device shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1; do
-                sleep 5
-              done
-            "
+          deadline=$((SECONDS + 300))
 
-            adb -s "$device" shell input keyevent 82
+          while true; do
+            state=$(timeout 10 adb -s "$device" get-state 2>/dev/null || true)
 
-            adb -s "$device" shell settings put global window_animation_scale 0
-            adb -s "$device" shell settings put global transition_animation_scale 0
-            adb -s "$device" shell settings put global animator_duration_scale 0
+            echo "$device ADB state: ${state:-not connected}"
 
-            echo "$device is ready"
+            if [ "$state" = "device" ]; then
+              boot=$(timeout 10 adb -s "$device" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+
+              if [ "$boot" = "1" ]; then
+                break
+              fi
+            fi
+
+            if ! kill -0 "$(cat reports/emulator-5556.pid)" 2>/dev/null; then
+              echo "::error::Emulator 5556 process stopped"
+              tail -n 80 reports/emulator-5556.log
+              exit 1
+            fi
+
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::Emulator 5556 readiness timeout"
+              adb devices -l
+              tail -n 80 reports/emulator-5556.log
+              exit 1
+            fi
+
+            sleep 5
           done
 
+          adb -s "$device" shell input keyevent 82
+
+          adb -s "$device" shell settings put global window_animation_scale 0
+          adb -s "$device" shell settings put global transition_animation_scale 0
+          adb -s "$device" shell settings put global animator_duration_scale 0
+
           adb devices -l
+
+          echo "$device is ready"
+
+      - name: Verify both Android emulators
+        run: |
+          adb devices -l
+
+          for device in emulator-5554 emulator-5556; do
+            echo "Verifying $device"
+
+            test "$(adb -s "$device" get-state)" = "device"
+
+            test "$(adb -s "$device" shell getprop sys.boot_completed | tr -d '\r')" = "1"
+
+            echo "Android version:"
+            adb -s "$device" shell getprop ro.build.version.release
+
+            echo "Device memory:"
+            adb -s "$device" shell cat /proc/meminfo | head -n 3
+
+            echo "$device is authorised and ready"
+          done
+
+          echo "Both Android emulators are ready for parallel execution"
 
       - name: Configure test environment
         run: |
@@ -204,6 +346,20 @@ jobs:
         run: |
           python -m pytest -n 2 -v
 
+      - name: Collect emulator diagnostics
+        if: always()
+        run: |
+          mkdir -p reports
+
+          adb devices -l > reports/adb-devices.log 2>&1 || true
+          free -h > reports/runner-memory.log
+          df -h > reports/runner-disk.log
+
+          for device in emulator-5554 emulator-5556; do
+            timeout 20 adb -s "$device" logcat -d -t 1000 \
+              > "reports/$device-logcat.log" 2>&1 || true
+          done
+
       - name: Upload test artifacts
         if: always()
         uses: actions/upload-artifact@v6
@@ -218,5 +374,7 @@ jobs:
       - name: Stop Android emulators
         if: always()
         run: |
-          adb -s emulator-5554 emu kill || true
-          adb -s emulator-5556 emu kill || true
+          timeout 15 adb -s emulator-5554 emu kill || true
+          timeout 15 adb -s emulator-5556 emu kill || true
+
+          adb kill-server || true
