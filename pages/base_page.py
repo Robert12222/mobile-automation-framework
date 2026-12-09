@@ -89,6 +89,7 @@ class BasePage:
     def _wait_for(self, condition, locator, operation):
 
         try:
+
             return self.wait.until(condition)
 
         except TimeoutException as error:
@@ -173,6 +174,7 @@ class BasePage:
         element = self.wait_for_clickable(locator)
 
         try:
+
             element.click()
 
         except StaleElementReferenceException:
@@ -222,6 +224,7 @@ class BasePage:
         )
 
         try:
+
             self.wait_for_visibility(locator)
 
             return True
@@ -242,6 +245,7 @@ class BasePage:
         )
 
         try:
+
             self.wait_for_presence(locator)
 
             return True
@@ -290,8 +294,13 @@ class BasePage:
             attribute
         )
 
-    # Scroll gesture
-    def scroll(self, direction="down", percent=0.75):
+    # Scroll gesture with optional scrollable container
+    def scroll(
+        self,
+        direction="down",
+        percent=0.75,
+        container_locator=None
+    ):
 
         direction = direction.lower()
 
@@ -320,19 +329,190 @@ class BasePage:
             f"Scrolling {direction}, percentage: {percent}"
         )
 
-        size = self.driver.get_window_size()
+        gesture = {
+            "direction": direction,
+            "percent": percent
+        }
 
-        return self.driver.execute_script(
+        # Target a specific scrollable container when provided
+        if container_locator is not None:
+
+            container = self.wait_for_visibility(
+                container_locator
+            )
+
+            gesture["elementId"] = container.id
+
+            self.logger.info(
+                f"Using scrollable container: {container_locator}"
+            )
+
+        else:
+
+            # Preserve existing screen-based scrolling behaviour
+            size = self.driver.get_window_size()
+
+            gesture.update(
+                {
+                    "left": int(size["width"] * 0.1),
+                    "top": int(size["height"] * 0.2),
+                    "width": int(size["width"] * 0.8),
+                    "height": int(size["height"] * 0.6)
+                }
+            )
+
+        can_scroll_more = self.driver.execute_script(
             "mobile: scrollGesture",
-            {
-                "left": int(size["width"] * 0.1),
-                "top": int(size["height"] * 0.2),
-                "width": int(size["width"] * 0.8),
-                "height": int(size["height"] * 0.6),
-                "direction": direction,
-                "percent": percent
-            }
+            gesture
         )
+
+        self.logger.info(
+            f"Scroll gesture completed. "
+            f"Appium reports can scroll further: {can_scroll_more}"
+        )
+
+        return can_scroll_more
+
+    # Capture visible element positions for movement verification
+    def get_visible_element_snapshot(self, locator):
+
+        elements = self.driver.find_elements(*locator)
+
+        snapshot = []
+
+        for element in elements:
+
+            try:
+
+                if not element.is_displayed():
+                    continue
+
+                text = element.text
+                rect = element.rect
+
+                snapshot.append(
+                    (
+                        text,
+                        rect["x"],
+                        rect["y"],
+                        rect["width"],
+                        rect["height"]
+                    )
+                )
+
+            except StaleElementReferenceException:
+
+                # Do not use a partially captured snapshot
+                self.logger.debug(
+                    "Element became stale during snapshot capture"
+                )
+
+                return None
+
+        if not snapshot:
+
+            self.logger.debug(
+                f"No visible elements found for snapshot: {locator}"
+            )
+
+            return None
+
+        # Ensure consistent ordering across captures
+        snapshot.sort(
+            key=lambda item: (
+                item[2],
+                item[1],
+                item[0]
+            )
+        )
+
+        self.logger.debug(
+            f"Captured {len(snapshot)} visible elements"
+        )
+
+        return tuple(snapshot)
+
+    # Wait until visible element positions become stable
+    def wait_for_stable_snapshot(
+        self,
+        locator,
+        timeout=5,
+        stable_samples=3
+    ):
+
+        if timeout <= 0:
+
+            raise ValueError(
+                "Snapshot timeout must be greater than zero."
+            )
+
+        if (
+            not isinstance(stable_samples, int)
+            or stable_samples < 2
+        ):
+
+            raise ValueError(
+                "stable_samples must be an integer of at least 2."
+            )
+
+        previous_snapshot = None
+        consecutive_samples = 0
+
+        def snapshot_is_stable(driver):
+
+            nonlocal previous_snapshot
+            nonlocal consecutive_samples
+
+            current_snapshot = (
+                self.get_visible_element_snapshot(locator)
+            )
+
+            if current_snapshot is None:
+
+                previous_snapshot = None
+                consecutive_samples = 0
+
+                return False
+
+            if current_snapshot == previous_snapshot:
+
+                consecutive_samples += 1
+
+            else:
+
+                previous_snapshot = current_snapshot
+                consecutive_samples = 1
+
+            if consecutive_samples >= stable_samples:
+
+                return current_snapshot
+
+            return False
+
+        try:
+
+            snapshot = WebDriverWait(
+                self.driver,
+                timeout,
+                poll_frequency=0.5
+            ).until(snapshot_is_stable)
+
+            self.logger.debug(
+                "Visible element positions are stable"
+            )
+
+            return snapshot
+
+        except TimeoutException as error:
+
+            message = (
+                "Visible element positions did not stabilise "
+                f"within {timeout} seconds. Locator: {locator}"
+            )
+
+            self.logger.error(message)
+
+            raise TimeoutException(message) from error
 
     # Safely format text for XPath expressions
     @staticmethod
@@ -365,6 +545,7 @@ class BasePage:
         for element in elements:
 
             try:
+
                 if element.is_displayed():
                     return element
 
@@ -420,10 +601,10 @@ class BasePage:
 
             can_scroll_more = self.scroll("down")
 
-            if not can_scroll_more:
+            if can_scroll_more is False:
 
                 self.logger.info(
-                    "Reached the end of the scrollable area"
+                    "Appium reports the end of the scrollable area"
                 )
 
                 element = self._find_visible_element(locator)

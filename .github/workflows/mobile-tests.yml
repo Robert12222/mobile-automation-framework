@@ -69,14 +69,38 @@ jobs:
           profile: pixel_7
           disable-animations: true
           script: |
+            set -e
+
             adb version
             adb devices -l
             adb shell getprop ro.build.version.sdk
             adb shell getprop ro.build.fingerprint
+
             cp .env.example .env
+
+            export DEVICE_UDID=$(adb devices | awk '$1 ~ /^emulator-/ && $2 == "device" {print $1; exit}')
+
+            if [ -z "$DEVICE_UDID" ]; then
+              echo "No Android emulator detected"
+              exit 1
+            fi
+
+            export DEVICE_UDIDS="$DEVICE_UDID"
+            export PLATFORM_VERSION=14
+            export DEVICE_NAME="Android Emulator"
+            export SYSTEM_PORT=8200
+
+            echo "Using Android device: $DEVICE_UDID"
+
             appium --port 4723 > appium.log 2>&1 &
+
             timeout 60 bash -c 'until curl -fsS http://127.0.0.1:4723/status; do sleep 2; done'
-            DEVICE_UDID=$(adb devices | awk '$1 ~ /^emulator-/ && $2 == "device" {print $1; exit}') PLATFORM_VERSION=14 DEVICE_NAME="Android Emulator" python -m pytest -v
+
+            echo "Verifying Settings search readiness"
+            python -m utils.search_readiness
+
+            echo "Search readiness passed. Starting regression tests"
+            python -m pytest -v
 
       - name: Upload test artifacts
         if: always()
