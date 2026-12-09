@@ -2,6 +2,8 @@
 
 [![Mobile Automation Tests](https://github.com/Robert12222/mobile-automation-framework/actions/workflows/mobile-tests.yml/badge.svg?branch=main)](https://github.com/Robert12222/mobile-automation-framework/actions/workflows/mobile-tests.yml)
 
+[![Mobile Automation Tests - Parallel](https://github.com/Robert12222/mobile-automation-framework/actions/workflows/mobile-tests-parallel.yml/badge.svg?branch=main)](https://github.com/Robert12222/mobile-automation-framework/actions/workflows/mobile-tests-parallel.yml)
+
 A modular and scalable mobile test automation framework built using
 Python, Appium, Selenium and Pytest.
 
@@ -46,6 +48,7 @@ continuous integration through GitHub Actions.
 - Centralised explicit waits with descriptive timeout messages
 - Stale element recovery for supported element interactions
 - Application foreground and main-screen readiness checks
+- Targeted Pixel Launcher ANR dialogue recovery
 - XPath-based text lookup and bounded scroll gestures
 - Pytest fixtures
 - Automated test setup and teardown
@@ -74,7 +77,9 @@ continuous integration through GitHub Actions.
 - Worker count configuration validation
 - Duplicate device configuration validation
 - Sequential execution support
-- Combined HTML reporting
+- Combined local HTML reporting
+- Independent CI matrix runners with deterministic test sharding
+- Separate HTML reports and artifacts per CI shard
 
 ### Reporting and Failure Diagnostics
 
@@ -100,7 +105,9 @@ continuous integration through GitHub Actions.
 - Automated test execution on pushes and pull requests
 - Manual CI workflow execution
 - CI test artifact publishing
-- GitHub Actions workflow status badge
+- GitHub Actions workflow status badges
+- Android boot, ADB authentication and Settings search readiness checks
+- Two-runner matrix execution with isolated emulator environments
 
 ## Project Structure
 
@@ -110,6 +117,7 @@ MobileAutomation/
 |-- .github/
 |   |-- workflows/
 |       |-- mobile-tests.yml
+|       |-- mobile-tests-parallel.yml
 |
 |-- config/
 |   |-- __init__.py
@@ -136,6 +144,8 @@ MobileAutomation/
 |   |-- __init__.py
 |   |-- logger.py
 |   |-- data_loader.py
+|   |-- search_readiness.py
+|   |-- test_sharding.py
 |
 |-- reports/
 |-- screenshots/
@@ -435,6 +445,33 @@ identify this condition. Subsequent runs passed after emulator and
 framework improvements; the individual contribution of each change
 has not been isolated.
 
+### Settings Search Readiness
+
+Before running the parallel CI test shards, the framework checks that
+Settings search returns results for Wi-Fi, Bluetooth and Display.
+The readiness utility opens a dedicated Appium session for each configured
+device, restarts Settings before each query, and retries unverified queries
+within a nominal 180-second retry window with five-second intervals.
+Individual driver operations can extend the elapsed time beyond this window.
+
+Run locally after starting Appium and all configured devices:
+
+```powershell
+python -m utils.search_readiness
+```
+
+Configure DEVICE_UDIDS before running this utility. Failed readiness attempts
+capture screenshots and XML page sources in `reports/`. The utility closes
+its Appium session and fails if any configured device remains unready.
+
+### Pixel Launcher ANR Recovery
+
+The page layer includes targeted recovery for the known Pixel Launcher
+application-not-responding dialogue. This is intended to remove a specific
+emulator obstruction, not to suppress arbitrary application failures.
+Normal regression execution passed after the change; recovery against a
+live ANR has not yet been independently demonstrated in a successful run.
+
 ## Running Tests
 
 ### Run All Tests Sequentially
@@ -623,18 +660,18 @@ multi-device testing and single-device CI environments.
 The 12-test Android regression suite was benchmarked locally using
 sequential and two-worker parallel execution.
 
-### Latest Validated Results (4 December 2026)
+### Local Results (4–9 December 2026)
 
 | Execution Mode | Workers | Tests Passed | Warnings | Duration |
 | --- | --- | --- | --- | --- |
 | Sequential | 1 | 12/12 | 0 | 121.40 seconds |
-| Parallel | 2 | 12/12 | 0 | 72.26 seconds |
+| Parallel | 2 | 12/12 | 0 | 69.56 seconds |
 
 | Metric | Result |
 | --- | --- |
-| Execution time saved | 49.14 seconds |
-| Execution time reduction | 40.5% |
-| Execution speedup | 1.68x |
+| Execution time saved | 51.84 seconds |
+| Execution time reduction | 42.7% |
+| Execution speedup | 1.75x |
 | Test pass rate | 100% |
 
 ### Historical Successful Runs
@@ -650,10 +687,11 @@ sequential and two-worker parallel execution.
 | Optimised parallel run 2 | 2 | 12/12 | 76.79 seconds |
 | Optimised parallel run 3 | 2 | 12/12 | 71.27 seconds |
 | Updated BasePage parallel run | 2 | 12/12 | 72.26 seconds |
+| Latest local parallel run (9 December) | 2 | 12/12 | 69.56 seconds |
 
 The earlier 152.37-second sequential and 78.32-second parallel runs
-showed a 48.6% time reduction. The latest comparison uses the updated
-framework and optimised local emulator environment instead.
+showed a 48.6% time reduction. The latest comparison uses the 4 December sequential baseline and
+the 9 December parallel result; these are not a same-revision controlled benchmark.
 
 Four consecutive successful parallel runs produced 48 passing test
 executions. The latest parallel and sequential runs also completed
@@ -942,7 +980,7 @@ failure in the smoke test. The assertion was removed after verification.
 | Saved Logcat contents | Verified |
 | Appium session teardown | Verified |
 | Parallel regression after Logcat integration | 12/12 passed in 91.33 seconds |
-| CI verification of Logcat enhancement | Pending |
+| CI verification of failure-triggered Logcat capture | Not independently verified |
 
 ## Current Test Coverage
 
@@ -969,12 +1007,14 @@ test scenarios.
 | Execution Type | Result |
 | --- | --- |
 | Local sequential execution | 12/12 passed in 121.40 seconds; no warnings |
-| Local parallel execution | 12/12 passed in 72.26 seconds; no warnings |
+| Local parallel execution | 12/12 passed in 69.56 seconds; no warnings shown |
 | Parallel failure diagnostics | Verified |
 | Invalid worker count validation | Verified |
 | Application diagnostics | Verified |
 | Android Logcat diagnostics | Verified locally |
-| Latest framework changes in CI | Pending |
+| Parallel CI workflow #15 | 12/12 passed across two shards |
+| CI SDK action upgrade | Successful run; no warnings shown |
+| Live Pixel Launcher ANR recovery | Targeted verification pending |
 
 ## Design Principles
 
@@ -1065,5 +1105,104 @@ Git Push / Pull Request / Manual Trigger
 
 ### CI Execution Strategy
 
-The current GitHub Actions workflow uses a single
-Android emulator for sequential test execution.
+Two workflows are available:
+
+| Workflow | Execution | Trigger |
+| --- | --- | --- |
+| `mobile-tests.yml` | Single emulator, sequential | Push, pull request, manual |
+| `mobile-tests-parallel.yml` | Two independent matrix runners | Manual |
+
+The parallel workflow uses `matrix.shard: [0, 1]`, `max-parallel: 2`
+and `fail-fast: false`. Each runner provisions its own Android 14 (API 34)
+Google APIs x86_64 emulator, Appium server and test environment. Because
+runners are isolated, both can use emulator-5554, Appium port 4723 and
+UiAutomator2 system port 8200 without conflicting.
+
+```text
+GitHub Actions matrix
+  |-- Runner 0: emulator + Appium + shard 0 -> report-shard-0.html
+  |-- Runner 1: emulator + Appium + shard 1 -> report-shard-1.html
+```
+
+Unlike local Pytest-xdist execution, CI sharding distributes tests between
+independent machines. The `utils.test_sharding` utility selects the assigned
+subset of collected tests. Workflow #15 confirmed six distinct tests per
+shard, covering all 12 tests without overlap.
+
+### Parallel CI Environment and Readiness
+
+- Android SDK setup: `android-actions/setup-android@v4.0.4`
+- Android API 34, Google APIs x86_64, Pixel 7 profile
+- 4096 MB emulator RAM, two emulator CPU cores
+- KVM acceleration and headless emulator execution
+- ADB authentication and bounded boot readiness checks
+- Disabled Android animation scales
+- Appium server status polling
+- Settings search readiness validation before test execution
+- Emulator and runner diagnostics, artifact upload and cleanup
+
+The SDK action was upgraded from v3 to v4.0.4 to address the Node.js 20
+deprecation annotation. Workflow #15 succeeded without visible annotations.
+
+### Running the Parallel CI Workflow
+
+Open [Mobile Automation Tests - Parallel](https://github.com/Robert12222/mobile-automation-framework/actions/workflows/mobile-tests-parallel.yml),
+select **Run workflow**, choose `main`, and start the workflow.
+Use **Re-run all jobs** to repeat the same commit; use a new workflow run
+to test newly pushed changes.
+
+To exercise the sharding utility locally with a running emulator and Appium:
+
+```powershell
+python -m utils.test_sharding --shard-index 0 --total-shards 2 -v --html=reports/report-shard-0.html --self-contained-html
+python -m utils.test_sharding --shard-index 1 --total-shards 2 -v --html=reports/report-shard-1.html --self-contained-html
+```
+
+These commands run one after the other locally; the CI matrix runs them
+on separate runners concurrently.
+
+### Validated CI Results (9 December 2026)
+
+Workflow #15, commit `28920dd`:
+
+| Metric | Shard 0 | Shard 1 |
+| --- | --- | --- |
+| Tests selected | 6 | 6 |
+| Tests passed | 6 | 6 |
+| Tests deselected | 6 | 6 |
+| Pytest duration | 54.94 seconds | 46.92 seconds |
+| Full job duration | 5m 46s | 3m 50s |
+
+Overall: 12/12 passed, 100% pass rate, two artifacts, full workflow duration
+5m 50s. Deselection is intentional. The shard test durations exclude setup,
+boot and readiness checks and are not equivalent to full workflow duration.
+
+Earlier workflow #14 completed successfully on attempts 1, 3, 4, 5 and 6;
+attempt 2 was cancelled. These repeated successes provide stability evidence,
+not a guarantee against future intermittent failures.
+
+### CI Reports and Artifacts
+
+Each matrix job publishes its own artifact:
+
+- `mobile-parallel-test-results-shard-0`
+- `mobile-parallel-test-results-shard-1`
+
+Artifacts include the shard HTML report, available failure screenshots,
+readiness diagnostics, emulator logs, runner resource information and Appium
+server log. Retention is configured for 14 days. The reports are separate;
+there is no merged CI HTML report currently documented.
+
+## Project Roadmap
+
+- Expand Android regression coverage.
+- Introduce a dedicated mobile demo application and user journeys.
+- Add login and registration automation.
+- Add API automation using Python Requests.
+- Combine API and mobile UI validation.
+- Extend the architecture for Android and iOS.
+- Establish iOS execution support using a suitable macOS or remote environment.
+- Independently validate live ANR recovery and CI failure-triggered diagnostics.
+
+The current implementation supports Android. API and iOS support are planned,
+not implemented features.
