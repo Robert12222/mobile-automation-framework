@@ -1,3 +1,4 @@
+
 import pytest
 from pages.settings_page import SettingsPage
 from utils.data_loader import load_test_data
@@ -165,3 +166,126 @@ def test_search_input(driver):
     settings_page.search_for("Wi-Fi")
 
     assert settings_page.get_search_input_text() == "Wi-Fi"
+
+
+# Scroll down test
+@pytest.mark.mobile
+@pytest.mark.regression
+def test_scroll_down(driver):
+
+    settings_page = SettingsPage(driver)
+
+    settings_page.open_settings()
+
+    assert settings_page.scroll_to_top(), (
+        "Could not reach the top of Settings"
+    )
+
+    assert settings_page.is_network_and_internet_visible(), (
+        "Network & internet was not visible before scrolling"
+    )
+
+    for _ in range(5):
+
+        settings_page.scroll_down()
+
+        if not settings_page.is_network_and_internet_visible():
+            break
+
+    assert not settings_page.is_network_and_internet_visible(), (
+        "Network & internet remained visible after scrolling down"
+    )
+
+
+# Scroll up test
+@pytest.mark.mobile
+@pytest.mark.regression
+def test_scroll_up(driver):
+
+    settings_page = SettingsPage(driver)
+
+    settings_page.open_settings()
+
+    assert settings_page.scroll_to_bottom(), (
+        "Could not reach the bottom of Settings"
+    )
+
+    assert not settings_page.is_network_and_internet_visible(), (
+        "Network & internet should not be visible at the bottom"
+    )
+
+    for _ in range(15):
+
+        settings_page.scroll_up()
+
+        if settings_page.is_network_and_internet_visible():
+            break
+
+    assert settings_page.is_network_and_internet_visible(), (
+        "Network & internet was not visible after scrolling up"
+    )
+
+
+# Scroll to a specific element
+@pytest.mark.mobile
+@pytest.mark.regression
+def test_scroll_to_specific_element(driver):
+
+    settings_page = SettingsPage(driver)
+
+    settings_page.open_settings()
+
+    assert settings_page.scroll_to_top(), (
+        "Could not reach the top of Settings"
+    )
+
+    assert not settings_page.is_about_phone_visible(), (
+        "Device information should initially be off-screen"
+    )
+
+    element = settings_page.scroll_to_about_phone()
+
+    assert element.is_displayed(), (
+        "Device information was not displayed after scrolling"
+    )
+
+    # Support physical devices and Android emulators
+    expected_labels = [
+        "About phone",
+        "About emulated device"
+    ]
+
+    actual_text = element.text.strip()
+
+    assert actual_text in expected_labels, (
+        f"Unexpected element located: '{actual_text}'. "
+        f"Expected one of: {expected_labels}"
+    )
+
+
+# Scroll to the bottom of Settings
+@pytest.mark.mobile
+@pytest.mark.regression
+def test_scroll_to_bottom(driver):
+
+    settings_page = SettingsPage(driver)
+
+    settings_page.open_settings()
+
+    assert settings_page.scroll_to_top(), (
+        "Could not reach the top of Settings"
+    )
+
+    assert settings_page.scroll_to_bottom(), (
+        "The bottom of Settings was not reached"
+    )
+
+    assert settings_page.is_about_phone_visible(), (
+        "Device information was not visible at the bottom"
+    )
+
+    can_scroll_more = settings_page.scroll_down()
+
+    assert can_scroll_more is False, (
+        "Settings could still scroll down after reaching the bottom"
+    )

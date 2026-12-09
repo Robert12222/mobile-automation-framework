@@ -66,6 +66,14 @@ class SettingsPage(BasePage):
         "Navigate up"
     )
 
+    # Cross-environment scrolling locators
+    ABOUT_PHONE = (
+        AppiumBy.XPATH,
+        '//*[@resource-id="android:id/title" '
+        'and (@text="About phone" '
+        'or @text="About emulated device")]'
+    )
+
     # Cross-environment search locators
     SEARCH_INPUT = (
         AppiumBy.XPATH,
@@ -266,6 +274,157 @@ class SettingsPage(BasePage):
         self.logger.info("Pressing Android system Back button")
 
         self.driver.back()
+
+    # Scrolling actions
+    def scroll_down(self, percent=0.75):
+
+        self.logger.info("Scrolling down Settings screen")
+
+        return self.scroll(
+            direction="down",
+            percent=percent
+        )
+
+    def scroll_up(self, percent=0.75):
+
+        self.logger.info("Scrolling up Settings screen")
+
+        return self.scroll(
+            direction="up",
+            percent=percent
+        )
+
+    def is_network_and_internet_visible(self):
+
+        return (
+            self._find_visible_element(
+                self.NETWORK_AND_INTERNET
+            ) is not None
+        )
+
+    def is_about_phone_visible(self):
+
+        return (
+            self._find_visible_element(
+                self.ABOUT_PHONE
+            ) is not None
+        )
+
+    # Support physical devices and Android emulators
+    def scroll_to_about_phone(self, max_scrolls=15):
+
+        if not isinstance(max_scrolls, int) or max_scrolls < 0:
+
+            raise ValueError(
+                "max_scrolls must be a non-negative integer."
+            )
+
+        self.logger.info("Scrolling to device information")
+
+        for attempt in range(max_scrolls + 1):
+
+            element = self._find_visible_element(
+                self.ABOUT_PHONE
+            )
+
+            if element is not None:
+
+                self.logger.info(
+                    f"Device information found: {element.text}"
+                )
+
+                return element
+
+            if attempt == max_scrolls:
+                break
+
+            self.logger.info(
+                f"Device information scroll attempt "
+                f"{attempt + 1}/{max_scrolls}"
+            )
+
+            can_scroll_more = self.scroll_down()
+
+            if can_scroll_more is False:
+
+                self.logger.info(
+                    "Reached the end of the scrollable area"
+                )
+
+                element = self._find_visible_element(
+                    self.ABOUT_PHONE
+                )
+
+                if element is not None:
+
+                    self.logger.info(
+                        f"Device information found: {element.text}"
+                    )
+
+                    return element
+
+                break
+
+        message = (
+            "Could not locate device information "
+            f"within {max_scrolls} scroll attempts."
+        )
+
+        self.logger.error(message)
+
+        raise NoSuchElementException(message)
+
+    def scroll_to_edge(self, direction, max_scrolls=15):
+
+        if direction not in ("up", "down"):
+
+            raise ValueError(
+                "Direction must be 'up' or 'down'."
+            )
+
+        if not isinstance(max_scrolls, int) or max_scrolls < 1:
+
+            raise ValueError(
+                "max_scrolls must be a positive integer."
+            )
+
+        for attempt in range(1, max_scrolls + 1):
+
+            self.logger.info(
+                f"Scrolling {direction}: "
+                f"attempt {attempt}/{max_scrolls}"
+            )
+
+            can_scroll_more = self.scroll(direction)
+
+            if can_scroll_more is False:
+
+                self.logger.info(
+                    f"Reached Settings scroll boundary: {direction}"
+                )
+
+                return True
+
+        self.logger.warning(
+            f"Scroll boundary not reached after "
+            f"{max_scrolls} attempts"
+        )
+
+        return False
+
+    def scroll_to_top(self, max_scrolls=15):
+
+        return self.scroll_to_edge(
+            direction="up",
+            max_scrolls=max_scrolls
+        )
+
+    def scroll_to_bottom(self, max_scrolls=15):
+
+        return self.scroll_to_edge(
+            direction="down",
+            max_scrolls=max_scrolls
+        )
 
     # Search actions
     def open_search(self):
