@@ -1,3 +1,5 @@
+import xml.etree.ElementTree as ET
+
 from appium.webdriver.common.appiumby import AppiumBy
 from appium.webdriver.applicationstate import ApplicationState
 from selenium.webdriver.support.ui import WebDriverWait
@@ -275,24 +277,66 @@ class SettingsPage(BasePage):
         self.driver.back()
 
     # Scrolling actions
+    SETTINGS_SCROLL_CONTAINER = (
+        AppiumBy.ID,
+        "com.android.settings:id/main_content_scrollable_container"
+    )
     SETTINGS_LIST_TITLES = (AppiumBy.ID, "android:id/title")
 
     def get_scroll_snapshot(self):
-        return self.wait_for_stable_snapshot(
-            self.SETTINGS_LIST_TITLES,
-            timeout=20,
-            stable_samples=2
-        )
+        previous = None
+        consecutive = 0
 
-    def scroll_with_verification(self, direction, percent=0.75):
+        def stable_snapshot(driver):
+            nonlocal previous, consecutive
+
+            root = ET.fromstring(driver.page_source)
+            container = next(
+                (node for node in root.iter()
+                 if node.get("resource-id") == self.SETTINGS_SCROLL_CONTAINER[1]),
+                None
+            )
+            snapshot = tuple(
+                (node.get("text"), node.get("bounds"))
+                for node in container.iter()
+                if node.get("resource-id") == self.SETTINGS_LIST_TITLES[1]
+                and node.get("displayed") == "true"
+                and node.get("text")
+                and node.get("bounds")
+            ) if container is not None else ()
+
+            if not snapshot:
+                previous = None
+                consecutive = 0
+                return False
+
+            consecutive = consecutive + 1 if snapshot == previous else 1
+            previous = snapshot
+            return snapshot if consecutive >= 3 else False
+
+        return WebDriverWait(
+            self.driver, 20, poll_frequency=0.5
+        ).until(stable_snapshot, "Settings content did not stabilise")
+
+    def _scroll_observation(self, direction, percent=0.75):
         before = self.get_scroll_snapshot()
-        appium_result = self.scroll(direction=direction, percent=percent)
+        can_scroll_more = self.scroll(
+            direction=direction,
+            percent=percent,
+            container_locator=self.SETTINGS_SCROLL_CONTAINER
+        )
         after = self.get_scroll_snapshot()
         movement = before != after
         self.logger.info(
             f"Scroll direction: {direction}. Appium can scroll further: "
-            f"{appium_result}. Actual movement detected: {movement}"
+            f"{can_scroll_more}. Actual movement detected: {movement}"
         )
+        if movement:
+            self.logger.debug(f"Before: {before}; After: {after}")
+        return movement, can_scroll_more
+
+    def scroll_with_verification(self, direction, percent=0.75):
+        movement, _ = self._scroll_observation(direction, percent)
         return movement
 
     def scroll_down(self, percent=0.75):
@@ -332,7 +376,8 @@ class SettingsPage(BasePage):
         unchanged = 0
         for attempt in range(1, max_scrolls + 1):
             self.logger.info(f"Scrolling {direction}: attempt {attempt}/{max_scrolls}")
-            if self.scroll_with_verification(direction):
+            movement, can_scroll_more = self._scroll_observation(direction)
+            if movement or can_scroll_more is not False:
                 unchanged = 0
             else:
                 unchanged += 1
