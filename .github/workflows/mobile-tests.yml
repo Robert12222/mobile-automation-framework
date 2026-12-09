@@ -1,3 +1,4 @@
+
 name: Mobile Automation Tests
 
 on:
@@ -13,6 +14,13 @@ jobs:
   android-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+
+    env:
+      DEVICE_UDID: emulator-5554
+      DEVICE_UDIDS: emulator-5554
+      SYSTEM_PORT: 8200
+      PLATFORM_VERSION: '14'
+      DEVICE_NAME: Android Emulator
 
     steps:
       - name: Checkout repository
@@ -60,6 +68,11 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Configure test environment
+        run: |
+          mkdir -p reports screenshots
+          cp .env.example .env
+
       - name: Run Android automation tests
         uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
@@ -69,37 +82,16 @@ jobs:
           profile: pixel_7
           disable-animations: true
           script: |
-            set -e
-
             adb version
             adb devices -l
             adb shell getprop ro.build.version.sdk
             adb shell getprop ro.build.fingerprint
-
-            cp .env.example .env
-
-            export DEVICE_UDID=$(adb devices | awk '$1 ~ /^emulator-/ && $2 == "device" {print $1; exit}')
-
-            if [ -z "$DEVICE_UDID" ]; then
-              echo "No Android emulator detected"
-              exit 1
-            fi
-
-            export DEVICE_UDIDS="$DEVICE_UDID"
-            export PLATFORM_VERSION=14
-            export DEVICE_NAME="Android Emulator"
-            export SYSTEM_PORT=8200
-
-            echo "Using Android device: $DEVICE_UDID"
-
+            test "$(adb -s "$DEVICE_UDID" get-state)" = "device"
             appium --port 4723 > appium.log 2>&1 &
-
             timeout 60 bash -c 'until curl -fsS http://127.0.0.1:4723/status; do sleep 2; done'
-
             echo "Verifying Settings search readiness"
             python -m utils.search_readiness
-
-            echo "Search readiness passed. Starting regression tests"
+            echo "Running full Android regression suite"
             python -m pytest -v
 
       - name: Upload test artifacts
