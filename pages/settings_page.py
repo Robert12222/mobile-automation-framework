@@ -1,3 +1,4 @@
+
 from appium.webdriver.common.appiumby import AppiumBy
 from appium.webdriver.applicationstate import ApplicationState
 from selenium.webdriver.support.ui import WebDriverWait
@@ -119,16 +120,39 @@ class SettingsPage(BasePage):
 
             raise TimeoutException(message) from error
 
-        self.logger.info("Application is running in the foreground")
+        self.logger.info(
+            "Application is running in the foreground"
+        )
 
-    # Application readiness
+    # Application readiness with Pixel Launcher ANR recovery
     def wait_for_settings_ready(self):
 
         self.logger.info("Waiting for main Settings screen")
 
+        recovery_attempted = False
+
         def settings_screen_ready(driver):
 
+            nonlocal recovery_attempted
+
             try:
+
+                # Recover once from the known launcher ANR
+                if not recovery_attempted:
+
+                    if self.recover_pixel_launcher_anr():
+
+                        recovery_attempted = True
+
+                        self.logger.warning(
+                            "Pixel Launcher ANR recovered. "
+                            "Reactivating Settings application."
+                        )
+
+                        driver.activate_app(Settings.APP_PACKAGE)
+
+                        return False
+
                 return EC.visibility_of_element_located(
                     self.SEARCH_SETTINGS
                 )(driver)
@@ -158,6 +182,7 @@ class SettingsPage(BasePage):
                 raise
 
         try:
+
             WebDriverWait(
                 self.driver,
                 Settings.EXPLICIT_WAIT,
@@ -267,7 +292,9 @@ class SettingsPage(BasePage):
             "waiting for search input to match query"
         )
 
-        self.logger.info(f"Search query entered successfully: {query}")
+        self.logger.info(
+            f"Search query entered successfully: {query}"
+        )
 
     def is_search_input_displayed(self):
         return self.is_displayed(self.SEARCH_INPUT)

@@ -30,6 +30,61 @@ class BasePage:
 
         self.logger = get_logger(self.__class__.__name__)
 
+    # Recover from known Pixel Launcher ANR dialogue
+    def recover_pixel_launcher_anr(self):
+
+        anr_locator = (
+            AppiumBy.XPATH,
+            '//*[@text="Pixel Launcher isn\'t responding"]'
+        )
+
+        close_app_locator = (
+            AppiumBy.XPATH,
+            '//*[@resource-id="android:id/aerr_close" '
+            'or @text="Close app"]'
+        )
+
+        anr_dialogue = self._find_visible_element(anr_locator)
+
+        if anr_dialogue is None:
+            return False
+
+        self.logger.warning(
+            "Pixel Launcher ANR dialogue detected"
+        )
+
+        # Confirm the known dialogue is still present
+        if self._find_visible_element(anr_locator) is None:
+            return False
+
+        close_button = WebDriverWait(
+            self.driver,
+            5,
+            poll_frequency=0.5
+        ).until(
+            EC.element_to_be_clickable(close_app_locator)
+        )
+
+        self.logger.warning(
+            "Closing unresponsive Pixel Launcher"
+        )
+
+        close_button.click()
+
+        WebDriverWait(
+            self.driver,
+            10,
+            poll_frequency=0.5
+        ).until(
+            EC.invisibility_of_element_located(anr_locator)
+        )
+
+        self.logger.info(
+            "Pixel Launcher ANR dialogue dismissed"
+        )
+
+        return True
+
     # Centralised explicit wait handling
     def _wait_for(self, condition, locator, operation):
 
